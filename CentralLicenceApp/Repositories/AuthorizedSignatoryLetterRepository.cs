@@ -20,6 +20,11 @@ namespace CentralLicenceApp.Repositories
         Task<int> CreateAsync(AuthorizedSignatoryLetter letter);
         Task<bool> UpdateAsync(AuthorizedSignatoryLetter letter);
         Task<bool> DeleteAsync(int id);
+        /// <summary>Active letters for the quotation dropdown, plus <paramref name="includeId"/> (kept even if inactive).</summary>
+        Task<List<(int Id, string LetterName, bool IsActive)>> GetOptionsAsync(int? includeId = null);
+        Task<int> CountLinkedQuotationsAsync(int id);
+        /// <summary>Quotations using each of the given records (one record can be reused by many quotations).</summary>
+        Task<Dictionary<int, List<(int Id, string QuotationNo)>>> GetLinkedQuotationsAsync(IEnumerable<int> ids);
     }
 
     public class AuthorizedSignatoryLetterRepository : IAuthorizedSignatoryLetterRepository
@@ -27,7 +32,8 @@ namespace CentralLicenceApp.Repositories
         private static readonly string[] SchemaScripts =
         {
             "091_CreateAuthorizedSignatoryLetter.sql",
-            "092_AuthorizedSignatoryLetterImagesAndSignatories.sql"
+            "092_AuthorizedSignatoryLetterImagesAndSignatories.sql",
+            "097_AddSignatoryLetterToQuotation.sql"
         };
 
         private readonly string _connectionString;
@@ -155,6 +161,34 @@ namespace CentralLicenceApp.Repositories
                 await conn.ExecuteAsync(
                     "INSERT INTO AuthorizedSignatoryLetterSignatories (LetterId, UserId, SortOrder) VALUES (@letterId, @userId, @sort)",
                     new { letterId, userId = ids[i], sort = i + 1 }, tx);
+        }
+
+        public async Task<List<(int Id, string LetterName, bool IsActive)>> GetOptionsAsync(int? includeId = null)
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<(int Id, string LetterName, bool IsActive)>(@"
+                SELECT Id, LetterName, IsActive FROM AuthorizedSignatoryLetter
+                WHERE IsActive = 1 OR Id = @includeId ORDER BY LetterName", new { includeId })).ToList();
+        }
+
+        public async Task<int> CountLinkedQuotationsAsync(int id)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteScalarAsync<int>(
+                "IF COL_LENGTH('dbo.Quotation', 'AuthorizedSignatoryLetterId') IS NULL SELECT 0 ELSE SELECT COUNT(1) FROM Quotation WHERE AuthorizedSignatoryLetterId = @id",
+                new { id });
+        }
+
+        public async Task<Dictionary<int, List<(int Id, string QuotationNo)>>> GetLinkedQuotationsAsync(IEnumerable<int> ids)
+        {
+            var list = ids.Distinct().ToList();
+            if (list.Count == 0) return new();
+            using var conn = CreateConnection();
+            var rows = await conn.QueryAsync<(int Key, int Id, string QuotationNo)>(@"
+                IF COL_LENGTH('dbo.Quotation', 'AuthorizedSignatoryLetterId') IS NOT NULL
+                    SELECT AuthorizedSignatoryLetterId AS [Key], Id, QuotationNo FROM Quotation
+                    WHERE AuthorizedSignatoryLetterId IN @list ORDER BY QuotationDate DESC, Id DESC", new { list });
+            return rows.GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.Select(r => (r.Id, r.QuotationNo)).ToList());
         }
     }
 }

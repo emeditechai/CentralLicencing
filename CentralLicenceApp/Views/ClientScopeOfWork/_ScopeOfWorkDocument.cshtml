@@ -1,19 +1,34 @@
 @model CentralLicenceApp.Models.ScopeOfWorkDocumentModel
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
 @*
-    Body of the Scope of Work document: title, client/dates, agreement text, provider signatories
-    and (when signed) the client's acceptance. Used by the A4 print page, the signed PDF and the
-    client portal, so everyone sees the same document. Styles: _ScopeOfWorkDocumentStyles.
+    The client signing document. Order: [merged Quotation] → Scope of Work → [merged Authorized
+    Signatory Letter] → client acceptance (always last). Merged parts come from the frozen copies on
+    the link. Used by the A4 print page, the signed PDF and the client portal, so everyone sees the
+    same document. Styles: _ScopeOfWorkDocumentStyles.
 *@
 @{
     var sow   = Model.Sow;
     var share = Model.Share;
-    var sigs  = sow.Signatories;
-    string[] sigPos = sigs.Count == 1 ? new[] { "right" } : sigs.Count == 2 ? new[] { "left", "right" } : new[] { "left", "center", "right" };
+    var mergedQuotation = Model.MergedQuotation;
+    var mergedLetter    = Model.MergedLetter;
+    var agreedTo = string.Join(", ", new[]
+    {
+        mergedQuotation != null ? $"Quotation {mergedQuotation.QuotationNo}" : null,
+        "this Scope of Work",
+        mergedLetter != null ? $"the Authorized Signatory Letter \"{mergedLetter.LetterName}\"" : null
+    }.Where(x => x != null));
     string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "—";
     var docDate = share?.SentAt ?? sow.UpdatedAt ?? sow.CreatedAt;
 }
 <div class="sow-doc">
+    @if (mergedQuotation != null)
+    {
+        <section class="doc-part" aria-label="Quotation">
+            @await Html.PartialAsync("~/Views/ClientScopeOfWork/_MergedQuotation.cshtml", mergedQuotation)
+        </section>
+    }
+
+    <section class="doc-part" aria-label="Scope of Work">
     <div class="doc-title">Scope of Work Agreement</div>
     <div class="doc-sub">@Model.Title</div>
 
@@ -54,40 +69,27 @@
     @* ForPrint: non-breaking spaces → spaces and fixed widths removed, so pasted text wraps inside the page. *@
     <div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(Model.Content))</div>
 
-    <div class="sig-section">
-        @if (sigs.Any())
-        {
-            <div class="sig-caption">For the Service Provider</div>
-            <div class="sig-row @(sigs.Count == 1 ? "one" : "")">
-                @for (var i = 0; i < sigs.Count; i++)
-                {
-                    var sig = sigs[i];
-                    var sigName = string.IsNullOrWhiteSpace(sig.FullName) ? sig.Username : sig.FullName;
-                    <div class="sig-block @sigPos[Math.Min(i, sigPos.Length - 1)]">
-                        @* Hide the image when the file is missing on this server; the line leaves room to sign by hand. *@
-                        @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sig.DigitalSignaturePath))
-                        {
-                            <img class="sig-img" src="@Url.Content(sig.DigitalSignaturePath)" alt="Signature of @sigName" />
-                        }
-                        else
-                        {
-                            <div class="sig-space"></div>
-                        }
-                        <div class="sig-line"></div>
-                        <div class="sig-name">@sigName</div>
-                        <div class="sig-label">Authorised Signatory</div>
-                    </div>
-                }
-            </div>
-        }
+    @await Html.PartialAsync("~/Views/ClientScopeOfWork/_SignatoryRow.cshtml", (sow.Signatories, "For the Service Provider"))
+    </section>
 
+    @if (mergedLetter != null)
+    {
+        <section class="doc-part" aria-label="Authorized Signatory Letter">
+            <div class="doc-title">Authorized Signatory Letter</div>
+            <div class="doc-sub">@mergedLetter.LetterName</div>
+            <div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(mergedLetter.LetterContent))</div>
+            @await Html.PartialAsync("~/Views/ClientScopeOfWork/_SignatoryRow.cshtml", (mergedLetter.Signatories, "Authorised Signatories"))
+        </section>
+    }
+
+    <div class="sig-section">
         @if (Model.IsSigned)
         {
             <div class="accept">
                 <div class="accept-title">Client Acceptance</div>
                 <p class="accept-text">
                     I, <strong>@share!.SignerName</strong>@(string.IsNullOrWhiteSpace(share.SignerDesignation) ? "" : ", " + share.SignerDesignation),
-                    on behalf of <strong>@sow.PartyName</strong>, have read and agree to this Scope of Work.
+                    on behalf of <strong>@sow.PartyName</strong>, have read and agree to @agreedTo.
                 </p>
                 <div class="accept-grid">
                     <div class="accept-sign">

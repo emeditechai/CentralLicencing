@@ -77,6 +77,13 @@ namespace CentralLicenceApp.Repositories
                         new { Id = q.ScopeOfWorkId.Value });
                 }
 
+                if (q.AuthorizedSignatoryLetterId.HasValue)
+                {
+                    q.SignatoryLetterName = await conn.ExecuteScalarAsync<string?>(
+                        "SELECT LetterName FROM AuthorizedSignatoryLetter WHERE Id = @Id",
+                        new { Id = q.AuthorizedSignatoryLetterId.Value });
+                }
+
                 // Populate TermsAndConditions from master template
                 if (q.TermsConditionTemplateId.HasValue)
                 {
@@ -122,11 +129,11 @@ namespace CentralLicenceApp.Repositories
             var quotationId = await conn.ExecuteScalarAsync<int>(@"
                 INSERT INTO Quotation
                     (QuotationNo, QuotationDate, ValidUntilDate, PartyId, PartyName, PartyAddress, PartyGSTINNo, PartyPANNo,
-                     PartyContactPerson, PartyMobile, Notes, TermsConditionTemplateId, ScopeOfWorkId,
+                     PartyContactPerson, PartyMobile, Notes, TermsConditionTemplateId, ScopeOfWorkId, AuthorizedSignatoryLetterId,
                      SubTotal, TotalCgst, TotalSgst, TotalIgst, EnableRoundOff, RoundOff, TotalAmount, Status, CreatedBy, CreatedAt, FinancialYearId)
                 VALUES
                     (@QuotationNo, @QuotationDate, @ValidUntilDate, @PartyId, @PartyName, @PartyAddress, @PartyGSTINNo, @PartyPANNo,
-                     @PartyContactPerson, @PartyMobile, @Notes, @TermsConditionTemplateId, @ScopeOfWorkId,
+                     @PartyContactPerson, @PartyMobile, @Notes, @TermsConditionTemplateId, @ScopeOfWorkId, @AuthorizedSignatoryLetterId,
                      @SubTotal, @TotalCgst, @TotalSgst, @TotalIgst, @EnableRoundOff, @RoundOff, @TotalAmount, @Status, @CreatedBy, @CreatedAt, @FinancialYearId);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);",
                 quotation, tx);
@@ -178,6 +185,7 @@ namespace CentralLicenceApp.Repositories
                     Notes              = @Notes,
                     TermsConditionTemplateId = @TermsConditionTemplateId,
                     ScopeOfWorkId      = @ScopeOfWorkId,
+                    AuthorizedSignatoryLetterId = @AuthorizedSignatoryLetterId,
                     SubTotal           = @SubTotal,
                     TotalCgst          = @TotalCgst,
                     TotalSgst          = @TotalSgst,
@@ -255,6 +263,14 @@ namespace CentralLicenceApp.Repositories
             return await conn.ExecuteAsync(
                 "UPDATE Quotation SET ScopeOfWorkId = @scopeOfWorkId WHERE Id = @id",
                 new { id, scopeOfWorkId }) > 0;
+        }
+
+        public async Task<bool> UpdateSignatoryLetterAsync(int id, int? letterId)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteAsync(
+                "UPDATE Quotation SET AuthorizedSignatoryLetterId = @letterId WHERE Id = @id",
+                new { id, letterId }) > 0;
         }
     }
 }

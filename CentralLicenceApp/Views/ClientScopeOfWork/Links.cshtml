@@ -3,42 +3,68 @@
 @{
     ViewData["Title"] = "Client links – " + Model.AgreementName;
     var shares = ViewBag.Shares as List<ScopeOfWorkShare> ?? new();
-    var anySigned = shares.Any(s => s.IsSigned);
-    var pending = shares.FirstOrDefault() is { IsRevisionRequested: true } p ? p : null;
+    var quotationId = ViewBag.QuotationId as int?;
+    var quotationNo = ViewBag.QuotationNo as string;
+    // Each quotation has its own flow; latest link per flow decides its state.
+    var latestPerFlow = shares.GroupBy(s => s.QuotationId).Select(g => g.First()).ToList();
+    var pendingList = latestPerFlow.Where(s => s.IsRevisionRequested).ToList();
+    var thisFlowLatest = quotationId.HasValue ? shares.FirstOrDefault() : null;
+    var thisFlowPending = thisFlowLatest is { IsRevisionRequested: true };
+    var thisFlowSigned = quotationId.HasValue && shares.Any(s => s.IsSigned);
 }
 
 <div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
     <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
     <div>
         <h4 class="fw-bold mb-0" style="color:#1e293b;">@Model.AgreementName</h4>
-        <p class="text-muted mb-0" style="font-size:.85rem;">@Model.PartyName · links sent to the client for signature</p>
+        <p class="text-muted mb-0" style="font-size:.85rem;">
+            @Model.PartyName ·
+            @if (quotationId.HasValue)
+            {
+                <text>flow for quotation <a asp-controller="Quotation" asp-action="Details" asp-route-id="@quotationId" asp-fragment="scope-of-work" class="fw-semibold">@(quotationNo ?? "#" + quotationId)</a> ·
+                <a asp-action="Links" asp-route-id="@Model.Id">all quotations</a></text>
+            }
+            else
+            {
+                <text>links sent to the client, per quotation</text>
+            }
+        </p>
     </div>
     <div class="ms-auto d-flex gap-2">
         <a asp-action="Print" asp-route-id="@Model.Id" asp-permission="ClientScopeOfWork:Print" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" style="border-radius:8px;">
             <i class="bi bi-eye me-1"></i>Current version
         </a>
-        @if (Model.IsActive)
+        @* Sending belongs to a quotation's flow: only offered when viewing one quotation. *@
+        @if (Model.IsActive && quotationId.HasValue)
         {
             <button type="button" class="btn btn-sm text-white" style="background:#4f46e5;border-radius:8px;" asp-permission="ClientScopeOfWork:Edit"
                     data-bs-toggle="modal" data-bs-target="#sendSowModal"
-                    data-sow-id="@Model.Id" data-sow-name="@Model.AgreementName"
+                    data-sow-id="@Model.Id" data-sow-name="@Model.AgreementName" data-quotation-id="@quotationId"
+                    data-quotation-no="@quotationNo" data-letter-name="@ViewBag.QuotationLetterName"
                     data-recipient="@(ViewBag.PartyContact ?? Model.PartyName)" data-email="@ViewBag.PartyEmail" data-mobile="@ViewBag.PartyMobile"
-                    data-signed="@(anySigned ? "true" : "false")">
-                <i class="bi bi-send me-1"></i>@(pending != null ? "Send revised version" : "Send to client")
+                    data-signed="@(thisFlowSigned ? "true" : "false")">
+                <i class="bi bi-send me-1"></i>@(thisFlowPending ? "Send revised version" : "Send to client")
             </button>
         }
     </div>
 </div>
 
-@if (pending != null)
+@foreach (var pending in pendingList)
 {
     <div class="alert alert-warning d-flex gap-3 align-items-start" role="status">
         <i class="bi bi-arrow-return-left fs-4" aria-hidden="true"></i>
         <div class="flex-grow-1">
-            <div class="fw-bold">The client requested changes</div>
+            <div class="fw-bold">The client requested changes@(pending.QuotationNo == null ? "" : " — quotation " + pending.QuotationNo)</div>
             <div class="small mb-2">@pending.RevisionRequestedBy · @pending.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt") · version @pending.VersionNo</div>
             <div style="white-space:pre-wrap;">@pending.RevisionComments</div>
-            <div class="small mt-2">Next: <a asp-action="Edit" asp-route-id="@Model.Id" class="fw-semibold">edit the agreement</a>, then use <strong>Send revised version</strong> above. The client will be asked to accept and sign the new version.</div>
+            <div class="small mt-2">
+                Next: <a asp-action="Edit" asp-route-id="@Model.Id" class="fw-semibold">edit the agreement</a>, then send the revised version
+                @if (pending.QuotationId.HasValue)
+                {
+                    <text>from <a asp-controller="Quotation" asp-action="Details" asp-route-id="@pending.QuotationId" asp-fragment="scope-of-work" class="fw-semibold">quotation @pending.QuotationNo</a>.</text>
+                }
+                else { <text>to the client.</text> }
+            </div>
         </div>
     </div>
 }
@@ -67,7 +93,13 @@
                     @foreach (var s in shares)
                     {
                         <tr>
-                            <td class="ps-3 fw-semibold" style="font-size:.85rem;color:#475569;">v@(s.VersionNo)</td>
+                            <td class="ps-3" style="font-size:.85rem;color:#475569;">
+                                <div class="fw-semibold">v@(s.VersionNo)</div>
+                                @if (s.IncludeQuotation || s.IncludeLetter)
+                                {
+                                    <span class="badge rounded-pill" style="background:#e0e7ff;color:#3730a3;font-size:.68rem;white-space:normal;" title="Documents in this link">@s.ContentsLabel</span>
+                                }
+                            </td>
                             <td style="font-size:.82rem;">
                                 @s.SentAt.ToString("dd MMM yyyy, hh:mm tt")
                                 <div class="text-muted" style="font-size:.75rem;">@s.SentByName · expires @s.ExpiresAt.ToString("dd MMM yyyy")</div>

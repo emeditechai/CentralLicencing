@@ -7,8 +7,8 @@
     var parties = ViewBag.Parties as List<PartyMaster> ?? new();
     var filtered = !string.IsNullOrWhiteSpace(search) || partyId is > 0;
     string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "-";
-    var latest = ViewBag.LatestShares as Dictionary<int, ScopeOfWorkShare> ?? new();
-    var contacts = ViewBag.PartyContacts as Dictionary<int, (string? Email, string? Mobile, string? ContactPerson)> ?? new();
+    var flowsBySow = ViewBag.FlowsBySow as Dictionary<int, List<ScopeOfWorkShare>> ?? new();
+    var linkedQs = ViewBag.LinkedQuotations as Dictionary<int, List<(int Id, string QuotationNo)>> ?? new();
 }
 
 <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
@@ -51,8 +51,9 @@
                         <th>Impl. End</th>
                         <th>Go-Live</th>
                         <th>Signatories</th>
+                        <th>Quotations</th>
                         <th>Status</th>
-                        <th>Client Signature</th>
+                        <th>Client Signature <span class="fw-normal text-muted" style="font-size:.72rem;">(per quotation)</span></th>
                         <th>Last Updated</th>
                         <th class="pe-3">Actions</th>
                     </tr>
@@ -61,7 +62,7 @@
                     @if (!Model.Any())
                     {
                         <tr>
-                            <td colspan="11" class="text-center py-5 text-muted">
+                            <td colspan="12" class="text-center py-5 text-muted">
                                 <i class="bi bi-file-earmark-ruled fs-1 d-block mb-2"></i>No scope of work agreements found
                             </td>
                         </tr>
@@ -98,6 +99,19 @@
                                     }
                                     else { <span class="text-muted">-</span> }
                                 </td>
+                                <td style="max-width:220px;">
+                                    @if (linkedQs.TryGetValue(item.Id, out var qs))
+                                    {
+                                        @await Html.PartialAsync("_LinkedQuotations", (qs, (int?)null, ""))
+                                        @if (qs.Count > 1)
+                                        {
+                                            <span class="badge rounded-pill mt-1" style="background:#fee2e2;color:#b91c1c;font-size:.7rem;" title="A scope of work should belong to one quotation">
+                                                <i class="bi bi-exclamation-octagon me-1"></i>Linked to @qs.Count quotations
+                                            </span>
+                                        }
+                                    }
+                                    else { <span class="text-muted" style="font-size:.8rem;">Not linked</span> }
+                                </td>
                                 <td>
                                     @if (item.IsActive)
                                     {
@@ -109,12 +123,15 @@
                                     }
                                 </td>
                                 <td style="font-size:.8rem;">
-                                    @if (latest.TryGetValue(item.Id, out var ls))
+                                    @if (flowsBySow.TryGetValue(item.Id, out var flows) && flows.Any())
                                     {
-                                        <a asp-action="Links" asp-route-id="@item.Id" class="text-decoration-none">
-                                            <span class="badge rounded-pill px-2 py-1" style="font-size:.73rem;@ls.BadgeStyle">@ls.DisplayStatus</span>
+                                        <a asp-action="Links" asp-route-id="@item.Id" class="text-decoration-none d-flex flex-wrap gap-1">
+                                            @foreach (var grp in flows.GroupBy(f => f.DisplayStatus).OrderBy(g => g.Key))
+                                            {
+                                                <span class="badge rounded-pill px-2 py-1" style="font-size:.72rem;@grp.First().BadgeStyle">@grp.Count() @grp.Key</span>
+                                            }
                                         </a>
-                                        @if (ls.IsSigned) { <div class="text-muted" style="font-size:.72rem;">@ls.SignerName · @ls.SignedAt?.ToString("dd MMM yyyy")</div> }
+                                        <div class="text-muted" style="font-size:.72rem;">@string.Join(", ", flows.Where(f => f.QuotationNo != null).Select(f => f.QuotationNo).Take(3))@(flows.Count(f => f.QuotationNo != null) > 3 ? "…" : "")</div>
                                     }
                                     else { <span class="text-muted">Not sent</span> }
                                 </td>
@@ -133,18 +150,7 @@
                                            class="btn btn-sm btn-outline-success" title="Print (A4)" aria-label="Print @item.AgreementName" style="border-radius:7px;">
                                             <i class="bi bi-printer"></i>
                                         </a>
-                                        @if (item.IsActive)
-                                        {
-                                            contacts.TryGetValue(item.PartyId, out var pc);
-                                            <button type="button" class="btn btn-sm btn-outline-primary" style="border-radius:7px;" title="Send to client for signature"
-                                                    aria-label="Send @item.AgreementName to client" asp-permission="ClientScopeOfWork:Edit"
-                                                    data-bs-toggle="modal" data-bs-target="#sendSowModal"
-                                                    data-sow-id="@item.Id" data-sow-name="@item.AgreementName"
-                                                    data-recipient="@(pc.ContactPerson ?? item.PartyName)" data-email="@pc.Email" data-mobile="@pc.Mobile"
-                                                    data-signed="@(latest.TryGetValue(item.Id, out var lsx) && lsx.IsSigned ? "true" : "false")">
-                                                <i class="bi bi-send"></i>
-                                            </button>
-                                        }
+                                        @* Sending to the client is done from each quotation (its own flow). *@
                                         <a asp-action="Links" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;border-color:#e2e8f0;" title="Client links &amp; signed copies" aria-label="Client links for @item.AgreementName">
                                             <i class="bi bi-clock-history"></i>
                                         </a>
@@ -173,5 +179,3 @@
         </div>
     </div>
 </div>
-
-<partial name="_SendToClientModal" />

@@ -9,7 +9,7 @@
             <label asp-for="ScopeOfWorkId" class="form-label fw-semibold" style="font-size:.82rem;">Scope of Work</label>
             <div class="d-flex gap-2 align-items-center">
                 <select asp-for="ScopeOfWorkId" id="sowSelect" class="form-select" style="border-radius:10px;"
-                        data-options-url="@Url.Action("ScopeOfWorkOptions", "Quotation")"
+                        data-options-url="@Url.Action("ScopeOfWorkOptions", "Quotation")" data-quotation-id="@Model.Id"
                         data-print-url="@Url.Action("Print", "ClientScopeOfWork", new { id = "__ID__" })">
                     <option value="">@(Model.PartyId > 0 ? "-- None --" : "-- Select a party first --")</option>
                     @foreach (var s in scopeOfWorks)
@@ -25,11 +25,11 @@
             <div id="sowHint" class="text-muted mt-1" style="font-size:.78rem;">
                 @if (Model.PartyId > 0 && !scopeOfWorks.Any())
                 {
-                    <text>No scope of work agreements for this party yet. Create one under Business Unit › Client Scope of Work Agreement.</text>
+                    <text>No free scope of work for this party. Each quotation needs its own — create one under Business Unit › Client Scope of Work Agreement.</text>
                 }
                 else
                 {
-                    <text>Only agreements for the selected party are listed.</text>
+                    <text>Agreements of the selected party not used by another quotation (one scope of work per quotation).</text>
                 }
             </div>
             <span asp-validation-for="ScopeOfWorkId" class="text-danger small"></span>
@@ -61,7 +61,7 @@
         if (!partyId) {
             none.textContent = '-- Select a party first --';
             select.appendChild(none);
-            hint.textContent = 'Only agreements for the selected party are listed.';
+            hint.textContent = 'Agreements of the selected party not used by another quotation (one scope of work per quotation).';
             syncPreview();
             return;
         }
@@ -70,6 +70,7 @@
         select.disabled = true;
         try {
             const url = select.dataset.optionsUrl + '?partyId=' + encodeURIComponent(partyId)
+                      + '&quotationId=' + encodeURIComponent(select.dataset.quotationId || '0')
                       + (previous ? '&includeId=' + encodeURIComponent(previous) : '');
             const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
             const items = res.ok ? await res.json() : [];
@@ -82,8 +83,8 @@
                 select.appendChild(o);
             });
             hint.textContent = items.length
-                ? 'Only agreements for the selected party are listed.'
-                : 'No scope of work agreements for this party yet. Create one under Business Unit › Client Scope of Work Agreement.';
+                ? 'Agreements of the selected party not used by another quotation (one scope of work per quotation).'
+                : 'No free scope of work for this party. Each quotation needs its own — create one under Business Unit › Client Scope of Work Agreement.';
             if (!res.ok) hint.textContent = 'Could not load scope of work agreements. Try selecting the party again.';
         } catch {
             none.textContent = '-- None --';

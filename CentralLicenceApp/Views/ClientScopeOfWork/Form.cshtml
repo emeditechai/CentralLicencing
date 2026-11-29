@@ -30,16 +30,52 @@
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="AgreementContent" id="contentHidden" />
+    <input type="hidden" asp-for="ForQuotationId" />
+    <input type="hidden" asp-for="CopyFromId" />
 
-    @if (ViewBag.PendingRevision is CentralLicenceApp.Models.ScopeOfWorkShare rev)
+    @if (isNew && ViewBag.CopySources is List<ClientScopeOfWork> copySources && copySources.Any())
+    {
+        <div class="card mb-4" style="max-width:1000px;">
+            <div class="card-body p-3 d-flex flex-wrap gap-2 align-items-center">
+                <label for="copyFrom" class="fw-semibold small mb-0"><i class="bi bi-files me-1" style="color:#6366f1;"></i>Copy from existing scope of work</label>
+                <select id="copyFrom" class="form-select form-select-sm" style="border-radius:8px;max-width:460px;">
+                    <option value="">-- Select an agreement to copy --</option>
+                    @foreach (var grp in copySources.GroupBy(c => c.PartyName).OrderBy(g => g.Key))
+                    {
+                        <optgroup label="@grp.Key">
+                            @foreach (var c in grp.OrderBy(c => c.AgreementName))
+                            {
+                                <option value="@c.Id" selected="@(Model.CopyFromId == c.Id)">@c.AgreementName@(c.IsActive ? "" : " (inactive)")</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <button type="button" id="copyBtn" class="btn btn-sm btn-outline-primary" style="border-radius:8px;" disabled><i class="bi bi-clipboard-check me-1"></i>Copy</button>
+                <span class="text-muted small w-100">Copies the text, signatories and header/footer. Dates are left empty. You can change everything before saving.</span>
+                @if (ViewBag.CopiedFrom is string copiedFrom)
+                {
+                    <span class="badge rounded-pill" style="background:#e0e7ff;color:#3730a3;font-size:.75rem;"><i class="bi bi-check2 me-1"></i>Copied from: @copiedFrom</span>
+                }
+            </div>
+        </div>
+    }
+
+    @if (Model.ForQuotationId.HasValue)
+    {
+        <div class="alert alert-info py-2 small" role="status" style="max-width:1000px;">
+            <i class="bi bi-link-45deg me-1"></i>This scope of work will be linked to quotation <strong>@(ViewBag.ForQuotationNo ?? "#" + Model.ForQuotationId)</strong> after saving.
+        </div>
+    }
+
+    @foreach (var rev in ViewBag.PendingRevisions as List<CentralLicenceApp.Models.ScopeOfWorkShare> ?? new())
     {
         <div class="alert alert-warning d-flex gap-3 align-items-start" role="status" style="max-width:1000px;">
             <i class="bi bi-arrow-return-left fs-4" aria-hidden="true"></i>
             <div>
-                <div class="fw-bold">Changes requested by the client</div>
+                <div class="fw-bold">Changes requested by the client@(rev.QuotationNo == null ? "" : " — quotation " + rev.QuotationNo)</div>
                 <div class="small mb-1">@rev.RevisionRequestedBy · @rev.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")</div>
                 <div style="white-space:pre-wrap;">@rev.RevisionComments</div>
-                <div class="small mt-2">After saving, you'll be taken to send the revised version for acceptance and signature.</div>
+                <div class="small mt-2">After saving, send the revised version for acceptance and signature. Note: this agreement is shared by every quotation that uses it.</div>
             </div>
         </div>
     }
@@ -303,6 +339,24 @@
             document.getElementById('contentHidden').value =
                 (quill.getText().trim().length === 0 && !hasImage) ? '' : quill.getSemanticHTML();
         });
+
+        // ── Copy from existing: reload the form pre-filled from the chosen agreement (keeps the quotation/client) ──
+        const copyFrom = document.getElementById('copyFrom');
+        const copyBtn = document.getElementById('copyBtn');
+        if (copyFrom && copyBtn) {
+            copyFrom.addEventListener('change', () => copyBtn.disabled = !copyFrom.value);
+            copyBtn.addEventListener('click', () => {
+                if (!copyFrom.value) return;
+                const hasText = quill.getText().trim().length > 0;
+                if (hasText && !confirm('Replace what you have entered with the selected scope of work?')) return;
+                const p = new URLSearchParams({ copyFromId: copyFrom.value });
+                const q = document.querySelector('input[name="ForQuotationId"]')?.value;
+                const party = document.getElementById('PartyId')?.value;
+                if (q) p.set('quotationId', q);
+                if (party) p.set('partyId', party);
+                window.location = '@Url.Action("Create")?' + p.toString();
+            });
+        }
 
         // ── Header / footer preview ──
         document.querySelectorAll('.img-input').forEach(function (input) {

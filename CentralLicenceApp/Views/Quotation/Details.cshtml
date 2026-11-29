@@ -108,14 +108,24 @@
                                     aria-label="Send scope of work to client" asp-permission="ClientScopeOfWork:Edit"
                                     data-bs-toggle="modal" data-bs-target="#sendSowModal"
                                     data-sow-id="@Model.ScopeOfWorkId" data-sow-name="@Model.ScopeOfWorkName" data-quotation-id="@Model.Id"
+                                    data-quotation-no="@Model.QuotationNo" data-letter-name="@(Model.AuthorizedSignatoryLetterId.HasValue ? Model.SignatoryLetterName : null)"
                                     data-recipient="@(sowParty?.ContactPerson ?? Model.PartyName)" data-email="@sowParty?.Email" data-mobile="@sowParty?.Mobile"
                                     data-signed="@(sowShare?.IsSigned == true ? "true" : "false")">
                                 <i class="bi bi-send"></i>
                             </button>
                         }
-                        <a asp-controller="ClientScopeOfWork" asp-action="Links" asp-route-id="@Model.ScopeOfWorkId" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                        <a asp-controller="ClientScopeOfWork" asp-action="Links" asp-route-id="@Model.ScopeOfWorkId" asp-route-quotationId="@Model.Id" class="btn btn-sm btn-outline-secondary py-0 px-2"
                            title="Client links &amp; signed copies" aria-label="Client links"><i class="bi bi-clock-history"></i></a>
                     </div>
+                    @if (ViewBag.SowQuotations is List<(int Id, string QuotationNo)> sowQs && sowQs.Any(x => x.Id != Model.Id))
+                    {
+                        @* A scope of work belongs to one quotation; older data may still share one. *@
+                        <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+                            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-octagon me-1"></i>This scope of work is also linked to another quotation</div>
+                            @await Html.PartialAsync("_LinkedQuotations", (sowQs, (int?)Model.Id, "Also linked to:"))
+                            <div class="mt-1">Each quotation should have its own scope of work. Create a new one for this quotation below, then link it here.</div>
+                        </div>
+                    }
                     @if (sowShare != null)
                     {
                         <div class="mb-3 small">
@@ -151,7 +161,7 @@
 
                 @if (canChangeSow)
                 {
-                    <form asp-action="LinkScopeOfWork" asp-route-id="@Model.Id" asp-permission="Quotation:Edit" method="post" class="d-flex gap-2 flex-wrap">
+                    <form asp-action="LinkScopeOfWork" asp-route-id="@Model.Id" asp-permission="Quotation:Edit" method="post" class="d-flex gap-2 flex-wrap js-change-only">
                         @Html.AntiForgeryToken()
                         <select name="scopeOfWorkId" class="form-select form-select-sm" style="border-radius:8px;max-width:420px;" aria-label="Scope of work for @Model.PartyName">
                             <option value="">-- None --</option>
@@ -167,12 +177,67 @@
                     <div class="text-muted mt-1" style="font-size:.78rem;">
                         @if (scopeOfWorks.Any())
                         {
-                            <text>Showing agreements for <strong>@Model.PartyName</strong> only. Choose "-- None --" to remove the link.</text>
+                            <text>Showing <strong>@Model.PartyName</strong>'s agreements not used by another quotation (one scope of work per quotation). Choose "-- None --" to remove the link.</text>
                         }
                         else
                         {
-                            <text>No scope of work agreements for <strong>@Model.PartyName</strong> yet. Create one under Business Unit › Client Scope of Work Agreement.</text>
+                            <text>No free scope of work for <strong>@Model.PartyName</strong>. Each quotation needs its own.</text>
                         }
+                    </div>
+                    <a asp-controller="ClientScopeOfWork" asp-action="Create" asp-route-quotationId="@Model.Id" asp-permission="ClientScopeOfWork:Create"
+                       class="btn btn-sm btn-link px-0 mt-1 fw-semibold text-decoration-none"><i class="bi bi-plus-circle me-1"></i>New scope of work for this quotation</a>
+                }
+            </div>
+        </div>
+
+        <!-- Authorized Signatory Letter (bound to the quotation; no client signing) -->
+        @{
+            var signatoryLetters = ViewBag.SignatoryLetters as List<(int Id, string LetterName, bool IsActive)> ?? new();
+            var canChangeLetter = !Model.IsCancelled && User.IsInRole("Administrator");
+        }
+        <div class="card mb-3">
+            <div class="card-header"><i class="bi bi-file-earmark-person me-2" style="color:#6366f1;"></i>Authorized Signatory Letter</div>
+            <div class="card-body">
+                @if (Model.AuthorizedSignatoryLetterId.HasValue)
+                {
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="fw-semibold" style="font-size:.9rem;">@(Model.SignatoryLetterName ?? "Authorized signatory letter")</span>
+                        <a asp-controller="AuthorizedSignatoryLetter" asp-action="Print" asp-route-id="@Model.AuthorizedSignatoryLetterId" asp-permission="AuthorizedSignatoryLetter:Print"
+                           target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2" title="Print preview of the letter"
+                           aria-label="Print preview of @Model.SignatoryLetterName"><i class="bi bi-eye"></i></a>
+                        <a asp-controller="AuthorizedSignatoryLetter" asp-action="Print" asp-route-id="@Model.AuthorizedSignatoryLetterId" asp-route-autoprint="true" asp-permission="AuthorizedSignatoryLetter:Print"
+                           target="_blank" rel="noopener" class="btn btn-sm btn-outline-success py-0 px-2" title="Print the letter (A4)"
+                           aria-label="Print @Model.SignatoryLetterName"><i class="bi bi-printer"></i></a>
+                    </div>
+                    @if (ViewBag.LetterQuotations is List<(int Id, string QuotationNo)> letterQs)
+                    {
+                        <div class="mb-3" style="margin-top:-6px;">
+                            @await Html.PartialAsync("_LinkedQuotations", (letterQs, (int?)Model.Id, "Also used in:"))
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="text-muted mb-3" style="font-size:.85rem;">No authorized signatory letter bound.</p>
+                }
+
+                @if (canChangeLetter)
+                {
+                    <form asp-action="LinkSignatoryLetter" asp-route-id="@Model.Id" asp-permission="Quotation:Edit" method="post" class="d-flex gap-2 flex-wrap js-change-only">
+                        @Html.AntiForgeryToken()
+                        <select name="letterId" class="form-select form-select-sm" style="border-radius:8px;max-width:420px;" aria-label="Authorized signatory letter">
+                            <option value="">-- None --</option>
+                            @foreach (var l in signatoryLetters)
+                            {
+                                <option value="@l.Id" selected="@(Model.AuthorizedSignatoryLetterId == l.Id)">@l.LetterName@(l.IsActive ? "" : " (inactive)")</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-primary" style="border-radius:8px;">
+                            <i class="bi bi-link-45deg me-1"></i>@(Model.AuthorizedSignatoryLetterId.HasValue ? "Update" : "Bind")
+                        </button>
+                    </form>
+                    <div class="text-muted mt-1" style="font-size:.78rem;">
+                        @(signatoryLetters.Any() ? "Choose \"-- None --\" to remove it. No client signature needed." : "No letters yet. Create one under Administration › Authorized Signatory Letter Master.")
                     </div>
                 }
             </div>
@@ -431,3 +496,20 @@
 </script>
 
 <partial name="~/Views/ClientScopeOfWork/_SendToClientModal.cshtml" />
+
+<script>
+// Link / Update buttons on the Scope of Work and Signatory Letter cards: enabled only when the selection changes.
+document.querySelectorAll('form.js-change-only').forEach(function (form) {
+    const select = form.querySelector('select');
+    const button = form.querySelector('button[type="submit"]');
+    if (!select || !button) return;
+    const initial = select.value;
+    const sync = () => {
+        const changed = select.value !== initial;
+        button.disabled = !changed;
+        button.title = changed ? '' : 'Choose a different option to update';
+    };
+    select.addEventListener('change', sync);
+    sync();
+});
+</script>

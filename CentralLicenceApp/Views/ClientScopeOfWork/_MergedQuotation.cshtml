@@ -1,0 +1,90 @@
+@model CentralLicenceApp.Models.Quotation
+@*
+    Quotation merged into a client signing document (frozen copy taken when the link was sent).
+    Same figures as the quotation print: lines, discounts, GST, totals, notes and terms.
+*@
+@{
+    var q = Model;
+    var totalGst = q.TotalCgst + q.TotalSgst + q.TotalIgst;
+    var roundOff = q.EnableRoundOff ? q.RoundOff : 0m;
+    var anyGst = q.Lines.Any(l => l.GstPercent > 0);
+    string M(decimal v) => "₹" + v.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("en-IN"));
+}
+<div class="doc-title">Quotation</div>
+<div class="doc-sub">@q.QuotationNo</div>
+
+<table class="info">
+    <tr>
+        <td class="k">Quote to</td>
+        <td class="v" colspan="3">
+            <strong>@q.PartyName</strong>
+            @if (!string.IsNullOrWhiteSpace(q.PartyAddress)) { <div>@q.PartyAddress</div> }
+            @if (!string.IsNullOrWhiteSpace(q.PartyContactPerson) || !string.IsNullOrWhiteSpace(q.PartyMobile))
+            {
+                <div>Contact: @q.PartyContactPerson@(string.IsNullOrWhiteSpace(q.PartyMobile) ? "" : " | " + q.PartyMobile)</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(q.PartyGSTINNo)) { <div>GSTIN: @q.PartyGSTINNo</div> }
+        </td>
+    </tr>
+    <tr>
+        <td class="k">Quotation No.</td>
+        <td class="v">@q.QuotationNo</td>
+        <td class="k">Date</td>
+        <td class="v">@q.QuotationDate.ToString("dd MMM yyyy")</td>
+    </tr>
+    <tr>
+        <td class="k">Valid Until</td>
+        <td class="v" colspan="3">@(q.ValidUntilDate?.ToString("dd MMM yyyy") ?? "—")</td>
+    </tr>
+</table>
+
+<table class="qlines">
+    <thead>
+        <tr>
+            <th style="width:6%;">#</th>
+            <th>Item</th>
+            <th style="width:11%;">Plan</th>
+            <th style="width:13%;">Type</th>
+            <th class="num" style="width:6%;">Qty</th>
+            <th class="num" style="width:12%;">Rate</th>
+            <th class="num" style="width:12%;">Discount</th>
+            @if (anyGst) { <th class="num" style="width:8%;">GST%</th> }
+            <th class="num" style="width:13%;">Amount</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var l in q.Lines.OrderBy(l => l.SNo))
+        {
+            <tr>
+                <td>@l.SNo</td>
+                <td class="item">@l.ItemDescription</td>
+                <td>@l.PlanName</td>
+                <td>@l.Type@(string.Equals(l.Type, "Subscription", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(l.BillingFrequency) ? " / " + l.BillingFrequency : "")</td>
+                <td class="num">@l.Qty</td>
+                <td class="num">@M(l.Rate)</td>
+                <td class="num">@(l.DiscountAmount > 0 ? M(l.DiscountAmount) + (l.DiscountPercent > 0 ? $" ({l.DiscountPercent:0.##}%)" : "") : "—")</td>
+                @if (anyGst) { <td class="num">@(l.GstPercent > 0 ? l.GstPercent.ToString("0.##") : "—")</td> }
+                <td class="num">@M(l.Amount)</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<table class="qtotals">
+    <tr><td>Sub Total</td><td class="num">@M(q.SubTotal)</td></tr>
+    @if (q.TotalIgst > 0) { <tr><td>IGST</td><td class="num">@M(q.TotalIgst)</td></tr> }
+    @if (q.TotalCgst > 0) { <tr><td>CGST</td><td class="num">@M(q.TotalCgst)</td></tr> }
+    @if (q.TotalSgst > 0) { <tr><td>SGST</td><td class="num">@M(q.TotalSgst)</td></tr> }
+    @if (roundOff != 0) { <tr><td>Round Off</td><td class="num">@M(roundOff)</td></tr> }
+    <tr class="grand"><td>Total Amount</td><td class="num">@M(q.TotalAmount)</td></tr>
+</table>
+
+@if (!string.IsNullOrWhiteSpace(q.Notes))
+{
+    <div class="qnote"><strong>Notes:</strong> @q.Notes</div>
+}
+@if (!string.IsNullOrWhiteSpace(q.TermsAndConditions))
+{
+    <div class="part-heading">Terms &amp; Conditions</div>
+    <div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(q.TermsAndConditions))</div>
+}

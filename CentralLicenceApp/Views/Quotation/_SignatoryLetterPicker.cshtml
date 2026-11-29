@@ -1,0 +1,45 @@
+@model CentralLicenceApp.Models.ViewModels.QuotationFormViewModel
+@{
+    // Loaded on the server (QuotationController): active letters + the one already bound.
+    var letters = ViewBag.SignatoryLetters as List<(int Id, string LetterName, bool IsActive)> ?? new();
+}
+<div class="col-md-6">
+    <div class="card">
+        <div class="card-body">
+            <label asp-for="AuthorizedSignatoryLetterId" class="form-label fw-semibold" style="font-size:.82rem;">Authorized Signatory Letter</label>
+            <div class="d-flex gap-2 align-items-center">
+                <select asp-for="AuthorizedSignatoryLetterId" id="letterSelect" class="form-select" style="border-radius:10px;"
+                        data-print-url="@Url.Action("Print", "AuthorizedSignatoryLetter", new { id = "__ID__" })">
+                    <option value="">-- None --</option>
+                    @foreach (var l in letters)
+                    {
+                        <option value="@l.Id" selected="@(Model.AuthorizedSignatoryLetterId == l.Id)">@l.LetterName@(l.IsActive ? "" : " (inactive)")</option>
+                    }
+                </select>
+                <a id="letterPreview" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary flex-shrink-0 disabled" style="border-radius:10px;"
+                   asp-permission="AuthorizedSignatoryLetter:Print" title="Print preview of the selected letter" aria-label="Preview letter" aria-disabled="true">
+                    <i class="bi bi-eye"></i>
+                </a>
+            </div>
+            <div class="text-muted mt-1" style="font-size:.78rem;">
+                @(letters.Any() ? "Bound to this quotation for reference. No client signature needed." : "No letters yet. Create one under Administration › Authorized Signatory Letter Master.")
+            </div>
+            <span asp-validation-for="AuthorizedSignatoryLetterId" class="text-danger small"></span>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+    const select = document.getElementById('letterSelect');
+    const preview = document.getElementById('letterPreview');
+    if (!select || !preview) return;
+    const sync = () => {
+        const id = select.value;
+        preview.href = id ? select.dataset.printUrl.replace('__ID__', encodeURIComponent(id)) : '#';
+        preview.classList.toggle('disabled', !id);
+        preview.setAttribute('aria-disabled', !id);
+    };
+    select.addEventListener('change', sync);
+    sync();
+})();
+</script>

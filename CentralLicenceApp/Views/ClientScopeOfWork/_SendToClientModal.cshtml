@@ -1,7 +1,8 @@
 @*
     "Send to client" dialog. Open it with a button carrying:
       data-bs-toggle="modal" data-bs-target="#sendSowModal"
-      data-sow-id, data-sow-name, data-recipient, data-email, data-mobile, [data-quotation-id], [data-signed="true"]
+      data-sow-id, data-sow-name, data-recipient, data-email, data-mobile, [data-quotation-id], [data-signed="true"],
+      [data-quotation-no], [data-letter-name]  (merge options are offered only with a quotation; letter only if bound)
     Posts to ClientScopeOfWork/SendToClient and returns to the current page.
 *@
 @{
@@ -23,6 +24,23 @@
                 <div class="alert alert-warning py-2 small d-none" id="sendSowSignedWarn">
                     <i class="bi bi-exclamation-triangle me-1"></i>This agreement is already signed. Sending again asks the client to sign the current version again.
                 </div>
+                <fieldset class="mb-3 p-3 rounded-3" style="background:#f8fafc;border:1px solid #e2e8f0;" id="sendSowDocs">
+                    <legend class="fw-semibold small mb-2" style="font-size:.85rem;">What should the client sign?</legend>
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" checked disabled id="sendSowDocSow" />
+                        <label class="form-check-label small" for="sendSowDocSow"><strong>Scope of Work</strong> <span class="text-muted">(always included)</span></label>
+                    </div>
+                    <div class="form-check mb-1" id="sendSowMergeQRow">
+                        <input class="form-check-input" type="checkbox" name="includeQuotation" value="true" id="sendSowMergeQ" />
+                        <label class="form-check-label small" for="sendSowMergeQ">Merge <strong>Quotation <span id="sendSowQNo"></span></strong> <span class="text-muted">— placed first</span></label>
+                    </div>
+                    <div class="form-check" id="sendSowMergeLRow">
+                        <input class="form-check-input" type="checkbox" name="includeLetter" value="true" id="sendSowMergeL" />
+                        <label class="form-check-label small" for="sendSowMergeL">Merge <strong>Authorized Signatory Letter</strong> <span id="sendSowLName" class="text-muted"></span> <span class="text-muted">— placed after the Scope of Work</span></label>
+                    </div>
+                    <div class="small text-muted mt-2" id="sendSowOrder"></div>
+                    <div class="small text-muted mt-1 d-none" id="sendSowNoMerge">Quotation and letter can be merged when sending from a quotation.</div>
+                </fieldset>
                 <div class="mb-3">
                     <label for="sendSowRecipient" class="form-label fw-semibold small">Client contact name</label>
                     <input class="form-control" name="recipientName" id="sendSowRecipient" maxlength="200" />
@@ -72,9 +90,32 @@
         $('sendSowViaEmail').checked = !!b.dataset.email;
         $('sendSowViaWa').checked = !!b.dataset.mobile;
         $('sendSowSignedWarn').classList.toggle('d-none', b.dataset.signed !== 'true');
+
+        // Merge options: only from a quotation; the letter only if one is bound to it. Default: Scope of Work only.
+        const fromQuotation = !!b.dataset.quotationId;
+        const letter = b.dataset.letterName || '';
+        $('sendSowMergeQ').checked = false;
+        $('sendSowMergeL').checked = false;
+        $('sendSowMergeQRow').classList.toggle('d-none', !fromQuotation);
+        $('sendSowMergeLRow').classList.toggle('d-none', !fromQuotation || !letter);
+        $('sendSowNoMerge').classList.toggle('d-none', fromQuotation);
+        $('sendSowQNo').textContent = b.dataset.quotationNo || '';
+        $('sendSowLName').textContent = letter ? '"' + letter + '"' : '';
+        updateOrder();
         $('sendSowError').textContent = '';
         $('sendSowSubmit').disabled = false;
     });
+
+    function updateOrder() {
+        const parts = [];
+        if ($('sendSowMergeQ').checked) parts.push('Quotation');
+        parts.push('Scope of Work');
+        if ($('sendSowMergeL').checked) parts.push('Authorized Signatory Letter');
+        parts.push('client signature');
+        $('sendSowOrder').textContent = 'Document order: ' + parts.join(' → ');
+    }
+    $('sendSowMergeQ').addEventListener('change', updateOrder);
+    $('sendSowMergeL').addEventListener('change', updateOrder);
 
     $('sendSowForm').addEventListener('submit', function (e) {
         const err = $('sendSowError');

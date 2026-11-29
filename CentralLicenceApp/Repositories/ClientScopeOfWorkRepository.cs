@@ -13,11 +13,21 @@ namespace CentralLicenceApp.Repositories
     {
         /// <summary>Creates the tables, Business Unit menu entry and Quotation link column and client-link table if missing (093–095).</summary>
         Task EnsureSchemaAsync();
-        /// <summary>Agreements for one client (for the quotation dropdown): active ones, plus <paramref name="includeId"/> if given.</summary>
-        Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null);
+        /// <summary>
+        /// Agreements for one client that the quotation may use: active ones NOT linked to another quotation
+        /// (a scope of work belongs to one quotation), plus <paramref name="includeId"/> (its current one).
+        /// </summary>
+        Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null, int quotationId = 0);
         /// <summary>Number of quotations linked to the agreement.</summary>
         Task<int> CountLinkedQuotationsAsync(int id);
         Task<bool> IsLinkedToQuotationAsync(int id, int quotationId);
+        /// <summary>Quotations using each of the given records (one record can be reused by many quotations).</summary>
+        Task<Dictionary<int, List<(int Id, string QuotationNo)>>> GetLinkedQuotationsAsync(IEnumerable<int> ids);
+        Task<string?> GetQuotationNoAsync(int quotationId);
+        /// <summary>Quotation (id, no, party) for "new scope of work for this quotation"; null if missing/cancelled.</summary>
+        Task<(int Id, string QuotationNo, int PartyId, int? ScopeOfWorkId)?> GetQuotationForSowAsync(int quotationId);
+        /// <summary>Links the agreement to the quotation only if it has none yet and belongs to the same party.</summary>
+        Task<bool> LinkToQuotationIfFreeAsync(int id, int quotationId, int partyId);
         Task<List<ClientScopeOfWork>> GetAllAsync(string? search, int? partyId);
         /// <summary>Loads an agreement with client details and signatories (in print order).</summary>
         Task<ClientScopeOfWork?> GetByIdAsync(int id);
@@ -48,7 +58,9 @@ namespace CentralLicenceApp.Repositories
             "093_CreateClientScopeOfWork.sql",
             "094_AddScopeOfWorkToQuotation.sql",
             "095_CreateScopeOfWorkShare.sql",
-            "096_ScopeOfWorkShareRevisionRequest.sql"
+            "096_ScopeOfWorkShareRevisionRequest.sql",
+            "098_UniqueScopeOfWorkPerQuotation.sql",
+            "099_ScopeOfWorkShareMergeDocuments.sql"
         };
 
         public async Task EnsureSchemaAsync()
@@ -64,14 +76,17 @@ namespace CentralLicenceApp.Repositories
             }
         }
 
-        public async Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null)
+        public async Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null, int quotationId = 0)
         {
             using var conn = CreateConnection();
             return (await conn.QueryAsync<ScopeOfWorkOption>(@"
-                SELECT Id, AgreementName, PartyId, IsActive, ImplementationStartDate, GoLiveDate
-                FROM ClientScopeOfWork
-                WHERE PartyId = @partyId AND (IsActive = 1 OR Id = @includeId)
-                ORDER BY AgreementName", new { partyId, includeId })).ToList();
+                SELECT s.Id, s.AgreementName, s.PartyId, s.IsActive, s.ImplementationStartDate, s.GoLiveDate
+                FROM ClientScopeOfWork s
+                WHERE s.PartyId = @partyId
+                  AND (s.Id = @includeId
+                       OR (s.IsActive = 1
+                           AND NOT EXISTS (SELECT 1 FROM Quotation q WHERE q.ScopeOfWorkId = s.Id AND q.Id <> @quotationId)))
+                ORDER BY s.AgreementName", new { partyId, includeId, quotationId })).ToList();
         }
 
         public async Task<bool> IsLinkedToQuotationAsync(int id, int quotationId)
@@ -79,6 +94,12 @@ namespace CentralLicenceApp.Repositories
             using var conn = CreateConnection();
             return await conn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(1) FROM Quotation WHERE Id = @quotationId AND ScopeOfWorkId = @id", new { id, quotationId }) > 0;
+        }
+
+        public async Task<string?> GetQuotationNoAsync(int quotationId)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteScalarAsync<string?>("SELECT QuotationNo FROM Quotation WHERE Id = @quotationId", new { quotationId });
         }
 
         public async Task<int> CountLinkedQuotationsAsync(int id)
@@ -187,6 +208,37 @@ namespace CentralLicenceApp.Repositories
                 await conn.ExecuteAsync(
                     "INSERT INTO ClientScopeOfWorkSignatories (ScopeOfWorkId, UserId, SortOrder) VALUES (@sowId, @userId, @sort)",
                     new { sowId, userId = ids[i], sort = i + 1 }, tx);
+        }
+
+        public async Task<Dictionary<int, List<(int Id, string QuotationNo)>>> GetLinkedQuotationsAsync(IEnumerable<int> ids)
+        {
+            var list = ids.Distinct().ToList();
+            if (list.Count == 0) return new();
+            using var conn = CreateConnection();
+            var rows = await conn.QueryAsync<(int Key, int Id, string QuotationNo)>(@"
+                IF COL_LENGTH('dbo.Quotation', 'ScopeOfWorkId') IS NOT NULL
+                    SELECT ScopeOfWorkId AS [Key], Id, QuotationNo FROM Quotation
+                    WHERE ScopeOfWorkId IN @list ORDER BY QuotationDate DESC, Id DESC", new { list });
+            return rows.GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.Select(r => (r.Id, r.QuotationNo)).ToList());
+        }
+
+        public async Task<(int Id, string QuotationNo, int PartyId, int? ScopeOfWorkId)?> GetQuotationForSowAsync(int quotationId)
+        {
+            using var conn = CreateConnection();
+            var rows = await conn.QueryAsync<(int Id, string QuotationNo, int PartyId, int? ScopeOfWorkId)>(
+                "SELECT Id, QuotationNo, PartyId, ScopeOfWorkId FROM Quotation WHERE Id = @quotationId AND Status <> N'Cancelled'",
+                new { quotationId });
+            return rows.Cast<(int, string, int, int?)?>().FirstOrDefault();
+        }
+
+        public async Task<bool> LinkToQuotationIfFreeAsync(int id, int quotationId, int partyId)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteAsync(@"
+                UPDATE Quotation SET ScopeOfWorkId = @id
+                WHERE Id = @quotationId AND PartyId = @partyId AND ScopeOfWorkId IS NULL AND Status <> N'Cancelled'
+                  AND NOT EXISTS (SELECT 1 FROM Quotation x WHERE x.ScopeOfWorkId = @id)",
+                new { id, quotationId, partyId }) > 0;
         }
     }
 }

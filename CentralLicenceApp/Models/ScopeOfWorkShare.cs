@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace CentralLicenceApp.Models
 {
@@ -61,6 +63,29 @@ namespace CentralLicenceApp.Models
         public string? RevisionRequestedBy { get; set; }
         public string? RevisionComments { get; set; }
 
+        /// <summary>Merged into the signing document: the full quotation before the scope of work.</summary>
+        public bool IncludeQuotation { get; set; }
+        /// <summary>Merged into the signing document: the quotation's Authorized Signatory Letter after the scope of work.</summary>
+        public bool IncludeLetter { get; set; }
+        /// <summary>Quotation as sent (frozen), JSON of <see cref="Quotation"/>.</summary>
+        public string? QuotationSnapshotJson { get; set; }
+        /// <summary>Letter as sent (frozen), JSON of <see cref="LetterSnapshot"/>.</summary>
+        public string? LetterSnapshotJson { get; set; }
+
+        private static readonly System.Text.Json.JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+        public Quotation? GetQuotationSnapshot() => IncludeQuotation && !string.IsNullOrEmpty(QuotationSnapshotJson)
+            ? System.Text.Json.JsonSerializer.Deserialize<Quotation>(QuotationSnapshotJson, JsonOpts) : null;
+
+        public LetterSnapshot? GetLetterSnapshot() => IncludeLetter && !string.IsNullOrEmpty(LetterSnapshotJson)
+            ? System.Text.Json.JsonSerializer.Deserialize<LetterSnapshot>(LetterSnapshotJson, JsonOpts) : null;
+
+        /// <summary>Short description of what was sent, e.g. "Quotation + Scope of Work + Letter".</summary>
+        public string ContentsLabel => string.Join(" + ", new[]
+        {
+            IncludeQuotation ? "Quotation" : null, "Scope of Work", IncludeLetter ? "Letter" : null
+        }.Where(x => x != null));
+
         /// <summary>1 = first version sent; set by the repository when listing.</summary>
         public int VersionNo { get; set; }
 
@@ -89,6 +114,15 @@ namespace CentralLicenceApp.Models
         };
     }
 
+    /// <summary>Authorized Signatory Letter as merged into a signing document (frozen at send time).</summary>
+    public class LetterSnapshot
+    {
+        public int Id { get; set; }
+        public string LetterName { get; set; } = string.Empty;
+        public string LetterContent { get; set; } = string.Empty;
+        public List<UserMaster> Signatories { get; set; } = new();
+    }
+
     /// <summary>
     /// Everything the Scope of Work A4 document needs (print preview, client portal and signed PDF).
     /// Views render from this model only, so the PDF renderer (no ViewBag) gets the same output.
@@ -112,5 +146,9 @@ namespace CentralLicenceApp.Models
         public DateTime? EndDate => Share != null ? Share.SnapshotEndDate : Sow.ImplementationEndDate;
         public DateTime? GoLiveDate => Share != null ? Share.SnapshotGoLiveDate : Sow.GoLiveDate;
         public bool IsSigned => Share?.IsSigned == true;
+
+        /// <summary>Merged parts (only when the link was sent with them).</summary>
+        public Quotation? MergedQuotation => Share?.GetQuotationSnapshot();
+        public LetterSnapshot? MergedLetter => Share?.GetLetterSnapshot();
     }
 }

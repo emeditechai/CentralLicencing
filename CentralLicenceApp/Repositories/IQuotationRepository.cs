@@ -16,5 +16,7 @@ namespace CentralLicenceApp.Repositories
         Task<bool> DeleteAsync(int id);
         /// <summary>Sets or clears the linked Client Scope of Work agreement.</summary>
         Task<bool> UpdateScopeOfWorkAsync(int id, int? scopeOfWorkId);
+        /// <summary>Sets or clears the bound Authorized Signatory Letter.</summary>
+        Task<bool> UpdateSignatoryLetterAsync(int id, int? letterId);
     }
 }

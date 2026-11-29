@@ -15,10 +15,13 @@ namespace CentralLicenceApp.Repositories
         Task<int> CreateAsync(ScopeOfWorkShare share);
         Task<ScopeOfWorkShare?> GetByIdAsync(int id);
         Task<ScopeOfWorkShare?> GetByTokenHashAsync(string tokenHash);
+        /// <summary>All links of an agreement (newest first). VersionNo counts within each quotation's flow.</summary>
         Task<List<ScopeOfWorkShare>> GetForScopeOfWorkAsync(int scopeOfWorkId);
-        /// <summary>Newest share per agreement: its status is the agreement's current client status (list badges).</summary>
-        Task<Dictionary<int, ScopeOfWorkShare>> GetLatestByScopeOfWorkAsync(IEnumerable<int> scopeOfWorkIds);
+        /// <summary>Links of one flow: the agreement for one quotation (null = sent without a quotation). Newest first.</summary>
+        Task<List<ScopeOfWorkShare>> GetForFlowAsync(int scopeOfWorkId, int? quotationId);
         Task<int> CountForScopeOfWorkAsync(int scopeOfWorkId);
+        /// <summary>Latest link of each quotation flow, for the given agreements (agreement list summary).</summary>
+        Task<List<ScopeOfWorkShare>> GetLatestPerFlowAsync(IEnumerable<int> scopeOfWorkIds);
         /// <summary>Of the given quotations, those whose linked agreement's newest link was sent back for changes.</summary>
         Task<HashSet<int>> GetQuotationIdsWithPendingRevisionAsync(IEnumerable<int> quotationIds);
 
@@ -55,21 +58,25 @@ namespace CentralLicenceApp.Repositories
             await conn.OpenAsync();
             using var tx = conn.BeginTransaction();
 
-            // Only one open link per agreement: older unsigned links stop working.
+            // One open link per flow (agreement + quotation): older unsigned links of the SAME quotation stop working.
+            // Other quotations using the same agreement keep their own flow.
             await conn.ExecuteAsync(@"
                 UPDATE ScopeOfWorkShare SET Status = N'Revoked', RevokedAt = GETDATE(), RevokedBy = @SentBy
-                WHERE ScopeOfWorkId = @ScopeOfWorkId AND Status IN (N'Sent', N'Viewed')",
-                new { share.ScopeOfWorkId, share.SentBy }, tx);
+                WHERE ScopeOfWorkId = @ScopeOfWorkId AND Status IN (N'Sent', N'Viewed')
+                  AND ((@QuotationId IS NULL AND QuotationId IS NULL) OR QuotationId = @QuotationId)",
+                new { share.ScopeOfWorkId, share.SentBy, share.QuotationId }, tx);
 
             var id = await conn.ExecuteScalarAsync<int>(@"
                 INSERT INTO ScopeOfWorkShare
                     (ScopeOfWorkId, QuotationId, TokenHash, Status, RecipientName, RecipientEmail, RecipientMobile,
                      SentViaEmail, SentViaWhatsApp, SentBy, SentAt, ExpiresAt,
-                     SnapshotName, SnapshotContent, SnapshotStartDate, SnapshotEndDate, SnapshotGoLiveDate, ContentHash)
+                     SnapshotName, SnapshotContent, SnapshotStartDate, SnapshotEndDate, SnapshotGoLiveDate, ContentHash,
+                     IncludeQuotation, IncludeLetter, QuotationSnapshotJson, LetterSnapshotJson)
                 VALUES
                     (@ScopeOfWorkId, @QuotationId, @TokenHash, N'Sent', @RecipientName, @RecipientEmail, @RecipientMobile,
                      @SentViaEmail, @SentViaWhatsApp, @SentBy, @SentAt, @ExpiresAt,
-                     @SnapshotName, @SnapshotContent, @SnapshotStartDate, @SnapshotEndDate, @SnapshotGoLiveDate, @ContentHash);
+                     @SnapshotName, @SnapshotContent, @SnapshotStartDate, @SnapshotEndDate, @SnapshotGoLiveDate, @ContentHash,
+                     @IncludeQuotation, @IncludeLetter, @QuotationSnapshotJson, @LetterSnapshotJson);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);", share, tx);
 
             tx.Commit();
@@ -93,25 +100,29 @@ namespace CentralLicenceApp.Repositories
             using var conn = CreateConnection();
             var list = (await conn.QueryAsync<ScopeOfWorkShare>(Select + " WHERE s.ScopeOfWorkId = @scopeOfWorkId ORDER BY s.SentAt DESC, s.Id DESC",
                 new { scopeOfWorkId })).ToList();
-            for (var i = 0; i < list.Count; i++) list[i].VersionNo = list.Count - i;
+            NumberVersions(list);
             return list;
         }
 
-        public async Task<Dictionary<int, ScopeOfWorkShare>> GetLatestByScopeOfWorkAsync(IEnumerable<int> scopeOfWorkIds)
+        public async Task<List<ScopeOfWorkShare>> GetForFlowAsync(int scopeOfWorkId, int? quotationId)
         {
-            var ids = scopeOfWorkIds.Distinct().ToList();
-            if (ids.Count == 0) return new();
             using var conn = CreateConnection();
-            var rows = await conn.QueryAsync<ScopeOfWorkShare>(@"
-                SELECT x.* FROM (
-                    SELECT s.*, u.FullName AS SentByName, q.QuotationNo,
-                           ROW_NUMBER() OVER (PARTITION BY s.ScopeOfWorkId ORDER BY s.SentAt DESC, s.Id DESC) AS rn
-                    FROM ScopeOfWorkShare s
-                    LEFT JOIN UserMaster u ON u.Id = s.SentBy
-                    LEFT JOIN Quotation q ON q.Id = s.QuotationId
-                    WHERE s.ScopeOfWorkId IN @ids) x
-                WHERE x.rn = 1", new { ids });
-            return rows.ToDictionary(r => r.ScopeOfWorkId);
+            var list = (await conn.QueryAsync<ScopeOfWorkShare>(Select + @"
+                WHERE s.ScopeOfWorkId = @scopeOfWorkId
+                  AND ((@quotationId IS NULL AND s.QuotationId IS NULL) OR s.QuotationId = @quotationId)
+                ORDER BY s.SentAt DESC, s.Id DESC", new { scopeOfWorkId, quotationId })).ToList();
+            NumberVersions(list);
+            return list;
+        }
+
+        /// <summary>v1, v2… per quotation flow (list is newest first).</summary>
+        private static void NumberVersions(List<ScopeOfWorkShare> newestFirst)
+        {
+            foreach (var flow in newestFirst.GroupBy(s => s.QuotationId))
+            {
+                var items = flow.ToList();
+                for (var i = 0; i < items.Count; i++) items[i].VersionNo = items.Count - i;
+            }
         }
 
         public async Task<int> CountForScopeOfWorkAsync(int scopeOfWorkId)
@@ -206,9 +217,26 @@ namespace CentralLicenceApp.Repositories
                 SELECT q.Id
                 FROM Quotation q
                 CROSS APPLY (SELECT TOP 1 s.Status FROM ScopeOfWorkShare s
-                             WHERE s.ScopeOfWorkId = q.ScopeOfWorkId ORDER BY s.SentAt DESC, s.Id DESC) latest
+                             WHERE s.ScopeOfWorkId = q.ScopeOfWorkId AND s.QuotationId = q.Id
+                             ORDER BY s.SentAt DESC, s.Id DESC) latest
                 WHERE q.Id IN @ids AND latest.Status = N'RevisionRequested'", new { ids });
             return rows.ToHashSet();
+        }
+
+        public async Task<List<ScopeOfWorkShare>> GetLatestPerFlowAsync(IEnumerable<int> scopeOfWorkIds)
+        {
+            var ids = scopeOfWorkIds.Distinct().ToList();
+            if (ids.Count == 0) return new();
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<ScopeOfWorkShare>(@"
+                SELECT x.* FROM (
+                    SELECT s.*, u.FullName AS SentByName, q.QuotationNo,
+                           ROW_NUMBER() OVER (PARTITION BY s.ScopeOfWorkId, ISNULL(s.QuotationId, 0) ORDER BY s.SentAt DESC, s.Id DESC) AS rn
+                    FROM ScopeOfWorkShare s
+                    LEFT JOIN UserMaster u ON u.Id = s.SentBy
+                    LEFT JOIN Quotation q ON q.Id = s.QuotationId
+                    WHERE s.ScopeOfWorkId IN @ids) x
+                WHERE x.rn = 1", new { ids })).ToList();
         }
     }
 }

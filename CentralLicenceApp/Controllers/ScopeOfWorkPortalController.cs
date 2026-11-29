@@ -69,7 +69,7 @@ namespace CentralLicenceApp.Controllers
             if (HasSession(share)) return RedirectToAction(nameof(Document), new { token });
             if (!share.IsSigned && !share.IsOpen) return LinkUnavailable(share);
 
-            await _shares.MarkViewedAsync(share.Id);
+            // Not marked "Opened" here: WhatsApp link previews and email scanners also fetch this URL.
             return View("Index", await BuildGateModelAsync(share, token));
         }
 
@@ -80,6 +80,7 @@ namespace CentralLicenceApp.Controllers
             var share = await LoadAsync(token);
             if (share == null || (!share.IsSigned && !share.IsOpen)) return LinkUnavailable(share);
 
+            await _shares.MarkViewedAsync(share.Id); // a person asked for the code: the client really opened it
             var result = await _service.SendOtpAsync(share);
             if (result.Blocked != null)
                 TempData["PortalError"] = result.Blocked;
@@ -263,7 +264,9 @@ namespace CentralLicenceApp.Controllers
                 var sow = await _sows.GetByIdAsync(updated.ScopeOfWorkId);
                 if (sow != null)
                 {
-                    var linksUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/ClientScopeOfWork/Links/{sow.Id}";
+                    var linksUrl = updated.QuotationId.HasValue
+                        ? $"{Request.Scheme}://{Request.Host}{Request.PathBase}/Quotation/Details/{updated.QuotationId}#scope-of-work"
+                        : $"{Request.Scheme}://{Request.Host}{Request.PathBase}/ClientScopeOfWork/Links/{sow.Id}";
                     _service.QueueRevisionRequested(updated, sow, linksUrl);
                 }
                 TempData["PortalRevisionSent"] = true;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -28,11 +29,16 @@ namespace CentralLicenceApp.Controllers
         private readonly UploadedImageStore _images;
         private readonly IScopeOfWorkShareRepository _shareRepo;
         private readonly IScopeOfWorkShareService _shareService;
+        private readonly IQuotationRepository _quotationRepo;
+        private readonly IAuthorizedSignatoryLetterRepository _letterRepo;
 
         public ClientScopeOfWorkController(IClientScopeOfWorkRepository repo, IPartyMasterRepository partyRepo,
                                            IUserRepository userRepo, IWebHostEnvironment env,
-                                           IScopeOfWorkShareRepository shareRepo, IScopeOfWorkShareService shareService)
+                                           IScopeOfWorkShareRepository shareRepo, IScopeOfWorkShareService shareService,
+                                           IQuotationRepository quotationRepo, IAuthorizedSignatoryLetterRepository letterRepo)
         {
+            _quotationRepo = quotationRepo;
+            _letterRepo = letterRepo;
             _repo = repo;
             _partyRepo = partyRepo;
             _userRepo = userRepo;
@@ -52,9 +58,11 @@ namespace CentralLicenceApp.Controllers
             ViewBag.PartyId = partyId;
             var parties = (await _partyRepo.GetAllAsync()).OrderBy(p => p.PartyName).ToList();
             ViewBag.Parties = parties;
-            ViewBag.PartyContacts = parties.ToDictionary(p => p.Id, p => (p.Email, p.Mobile, p.ContactPerson));
             var list = await _repo.GetAllAsync(search, partyId);
-            ViewBag.LatestShares = await _shareRepo.GetLatestByScopeOfWorkAsync(list.Select(s => s.Id));
+            // Each quotation has its own flow: summarise the latest link of every flow per agreement.
+            ViewBag.LinkedQuotations = await _repo.GetLinkedQuotationsAsync(list.Select(s => s.Id));
+            ViewBag.FlowsBySow = (await _shareRepo.GetLatestPerFlowAsync(list.Select(s => s.Id)))
+                .GroupBy(s => s.ScopeOfWorkId).ToDictionary(g => g.Key, g => g.ToList());
             return View(list);
         }
 
@@ -66,12 +74,21 @@ namespace CentralLicenceApp.Controllers
             return View(new ScopeOfWorkDocumentModel { Sow = sow, AutoPrint = autoprint });
         }
 
-        // GET /ClientScopeOfWork/Links/5  (history of links sent to the client)
-        public async Task<IActionResult> Links(int id)
+        // GET /ClientScopeOfWork/Links/5[?quotationId=3]  (links sent to the client; one quotation's flow, or all flows)
+        public async Task<IActionResult> Links(int id, int? quotationId)
         {
             var sow = await _repo.GetByIdAsync(id);
             if (sow == null) return NotFound();
-            ViewBag.Shares = await _shareRepo.GetForScopeOfWorkAsync(id);
+            ViewBag.QuotationId = quotationId;
+            if (quotationId.HasValue && await _quotationRepo.GetByIdAsync(quotationId.Value) is { } flowQ)
+                ViewBag.QuotationLetterName = flowQ.AuthorizedSignatoryLetterId.HasValue ? flowQ.SignatoryLetterName : null;
+            ViewBag.Shares = quotationId.HasValue
+                ? await _shareRepo.GetForFlowAsync(id, quotationId)
+                : await _shareRepo.GetForScopeOfWorkAsync(id);
+            ViewBag.QuotationNo = quotationId.HasValue
+                ? (await _shareRepo.GetForFlowAsync(id, quotationId)).FirstOrDefault()?.QuotationNo
+                  ?? await _repo.GetQuotationNoAsync(quotationId.Value)
+                : null;
             var party = await _partyRepo.GetByIdAsync(sow.PartyId);
             ViewBag.PartyEmail = party?.Email;
             ViewBag.PartyMobile = party?.Mobile;
@@ -83,9 +100,10 @@ namespace CentralLicenceApp.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         [RequiresPermission(Permissions.Edit)]
         public async Task<IActionResult> SendToClient(int id, int? quotationId, string? recipientName, string? email, string? mobile,
-                                                      bool viaEmail, bool viaWhatsApp, string? returnUrl)
+                                                      bool viaEmail, bool viaWhatsApp, string? returnUrl,
+                                                      bool includeQuotation = false, bool includeLetter = false)
         {
-            IActionResult Back() => Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Links), new { id });
+            IActionResult Back() => Url.IsLocalUrl(returnUrl) ? LocalRedirect(returnUrl!) : RedirectToAction(nameof(Links), new { id, quotationId });
 
             var sow = await _repo.GetByIdAsync(id);
             if (sow == null) return NotFound();
@@ -111,15 +129,42 @@ namespace CentralLicenceApp.Controllers
             }
 
             var baseUrl = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
+            // ── Optional merged documents (only from a quotation that uses this agreement) ──
+            Quotation? mergeQuotation = null;
+            LetterSnapshot? mergeLetter = null;
+            if ((includeQuotation || includeLetter) && !quotationId.HasValue)
+            { TempData["Error"] = "The quotation and letter can only be merged when sending from a quotation."; return Back(); }
+            if (quotationId.HasValue && (includeQuotation || includeLetter))
+            {
+                var q = await _quotationRepo.GetByIdAsync(quotationId.Value);
+                if (q == null || q.IsCancelled) { TempData["Error"] = "The quotation was not found or is cancelled."; return Back(); }
+                if (includeQuotation) mergeQuotation = q;
+                if (includeLetter)
+                {
+                    var letter = q.AuthorizedSignatoryLetterId.HasValue ? await _letterRepo.GetByIdAsync(q.AuthorizedSignatoryLetterId.Value) : null;
+                    if (letter == null) { TempData["Error"] = "This quotation has no Authorized Signatory Letter bound, so it can't be merged."; return Back(); }
+                    mergeLetter = new LetterSnapshot
+                    {
+                        Id = letter.Id,
+                        LetterName = letter.LetterName,
+                        LetterContent = letter.LetterContent,
+                        Signatories = letter.Signatories
+                            .Select(u => new UserMaster { Id = u.Id, FullName = u.FullName, Username = u.Username, DigitalSignaturePath = u.DigitalSignaturePath })
+                            .ToList()
+                    };
+                }
+            }
+
             var result = await _shareService.SendLinkAsync(sow, quotationId, recipientName, email, mobile, viaEmail, viaWhatsApp,
-                baseUrl, CurrentUserId, User.Identity?.Name);
+                baseUrl, CurrentUserId, User.Identity?.Name, mergeQuotation, mergeLetter);
 
             var parts = new System.Collections.Generic.List<string>();
             if (result.EmailQueued) parts.Add($"email to <strong>{System.Net.WebUtility.HtmlEncode(email)}</strong> is being delivered");
             if (viaWhatsApp) parts.Add(result.WhatsAppSent
                 ? $"WhatsApp sent to <strong>{System.Net.WebUtility.HtmlEncode(mobile)}</strong>"
                 : $"WhatsApp failed ({System.Net.WebUtility.HtmlEncode(result.WhatsAppError)})");
-            var msg = "Secure link created: " + string.Join("; ", parts) + ". Any earlier unsigned link for this agreement no longer works.";
+            var contents = string.Join(" + ", new[] { mergeQuotation != null ? "Quotation" : null, "Scope of Work", mergeLetter != null ? "Letter" : null }.Where(x => x != null));
+            var msg = $"Secure link created ({contents}): " + string.Join("; ", parts) + ". Any earlier unsigned link for this quotation no longer works.";
             if (viaWhatsApp && !result.WhatsAppSent && !result.EmailQueued) TempData["Error"] = msg; else TempData["Success"] = msg;
             return Back();
         }
@@ -135,7 +180,7 @@ namespace CentralLicenceApp.Controllers
                 TempData["Success"] = "Link cancelled. The client can no longer open it.";
             else
                 TempData["Error"] = share.IsSigned ? "A signed agreement can't be cancelled." : "This link is no longer active.";
-            return RedirectToAction(nameof(Links), new { id = share.ScopeOfWorkId });
+            return RedirectToAction(nameof(Links), new { id = share.ScopeOfWorkId, quotationId = share.QuotationId });
         }
 
         // GET /ClientScopeOfWork/SignedCopy?shareId=7  (complete agreement with the client's acceptance and signature)
@@ -151,7 +196,7 @@ namespace CentralLicenceApp.Controllers
                 Share = share,
                 ClientSignatureDataUri = _shareService.SignatureDataUri(share.SignatureFile),
                 AutoPrint = autoprint,
-                BackUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Action(nameof(Links), new { id = sow.Id })
+                BackUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Action(nameof(Links), new { id = sow.Id, quotationId = share.QuotationId })
             });
         }
 
@@ -167,10 +212,31 @@ namespace CentralLicenceApp.Controllers
         }
 
         // GET /ClientScopeOfWork/Create
-        public async Task<IActionResult> Create(int? partyId)
+        public async Task<IActionResult> Create(int? partyId, int? quotationId, int? copyFromId)
         {
+            var vm = new ClientScopeOfWorkFormViewModel { PartyId = partyId };
+            if (copyFromId.HasValue && await _repo.GetByIdAsync(copyFromId.Value) is { } src)
+            {
+                // Start from an existing agreement: text, signatories and header/footer; dates stay empty (project-specific).
+                vm.CopyFromId        = src.Id;
+                vm.AgreementName     = $"{src.AgreementName} (copy)";
+                vm.AgreementContent  = src.AgreementContent;
+                vm.SignatoryUserIds  = src.SignatoryUserIds;
+                vm.HeaderImagePath   = src.HeaderImagePath;   // preview only; the file is duplicated on save
+                vm.FooterImagePath   = src.FooterImagePath;
+                vm.PartyId         ??= src.PartyId;
+                ViewBag.CopiedFrom   = $"{src.AgreementName} – {src.PartyName}";
+            }
+            if (quotationId.HasValue && await _repo.GetQuotationForSowAsync(quotationId.Value) is { } q)
+            {
+                // New scope of work for a specific quotation: same client, linked automatically after saving.
+                vm.PartyId = q.PartyId;
+                vm.ForQuotationId = q.Id;
+                ViewBag.ForQuotationNo = q.QuotationNo;
+            }
             await LoadLookupsAsync(null);
-            return View("Form", new ClientScopeOfWorkFormViewModel { PartyId = partyId });
+            ViewBag.CopySources = await _repo.GetAllAsync(null, null);
+            return View("Form", vm);
         }
 
         // POST /ClientScopeOfWork/Create
@@ -180,13 +246,41 @@ namespace CentralLicenceApp.Controllers
         {
             vm.Id = 0;
             vm.HeaderImagePath = vm.FooterImagePath = null; // never trust posted paths
-            if (!await ValidateAsync(vm, currentPartyId: null)) { await LoadLookupsAsync(null); return View("Form", vm); }
+            if (!await ValidateAsync(vm, currentPartyId: null))
+            {
+                await LoadLookupsAsync(null);
+                if (vm.ForQuotationId.HasValue) ViewBag.ForQuotationNo = await _repo.GetQuotationNoAsync(vm.ForQuotationId.Value);
+                ViewBag.CopySources = await _repo.GetAllAsync(null, null);
+                if (vm.CopyFromId.HasValue && await _repo.GetByIdAsync(vm.CopyFromId.Value) is { } copySrc)
+                {
+                    vm.HeaderImagePath = copySrc.HeaderImagePath; vm.FooterImagePath = copySrc.FooterImagePath;
+                    ViewBag.CopiedFrom = $"{copySrc.AgreementName} – {copySrc.PartyName}";
+                }
+                return View("Form", vm);
+            }
 
             var sow = ToEntity(vm);
             sow.HeaderImagePath = await _images.SaveAsync(vm.HeaderImageFile);
             sow.FooterImagePath = await _images.SaveAsync(vm.FooterImageFile);
+            if (vm.CopyFromId.HasValue && await _repo.GetByIdAsync(vm.CopyFromId.Value) is { } src)
+            {
+                // Copied header/footer (unless replaced or removed): duplicate the files, never share them.
+                if (sow.HeaderImagePath == null && !vm.RemoveHeaderImage) sow.HeaderImagePath = await _images.CopyAsync(src.HeaderImagePath);
+                if (sow.FooterImagePath == null && !vm.RemoveFooterImage) sow.FooterImagePath = await _images.CopyAsync(src.FooterImagePath);
+            }
             sow.CreatedBy = CurrentUserId;
             var id = await _repo.CreateAsync(sow);
+
+            if (vm.ForQuotationId.HasValue)
+            {
+                if (await _repo.LinkToQuotationIfFreeAsync(id, vm.ForQuotationId.Value, sow.PartyId))
+                {
+                    TempData["Success"] = $"Scope of work <strong>{System.Net.WebUtility.HtmlEncode(sow.AgreementName)}</strong> created and linked to this quotation.";
+                    return Redirect(Url.Action("Details", "Quotation", new { id = vm.ForQuotationId.Value }) + "#scope-of-work");
+                }
+                TempData["Warning"] = $"Scope of work <strong>{System.Net.WebUtility.HtmlEncode(sow.AgreementName)}</strong> created, but it was not linked: the quotation already has a scope of work, is cancelled, or is for a different client.";
+                return Redirect(Url.Action("Details", "Quotation", new { id = vm.ForQuotationId.Value }) + "#scope-of-work");
+            }
 
             TempData["Success"] = $"Scope of work <strong>{System.Net.WebUtility.HtmlEncode(sow.AgreementName)}</strong> created.";
             return RedirectToAction(nameof(Index));
@@ -198,7 +292,7 @@ namespace CentralLicenceApp.Controllers
             var sow = await _repo.GetByIdAsync(id);
             if (sow == null) return NotFound();
             await LoadLookupsAsync(sow.PartyId);
-            ViewBag.PendingRevision = await PendingRevisionAsync(id);
+            ViewBag.PendingRevisions = await PendingRevisionsAsync(id);
             return View("Form", new ClientScopeOfWorkFormViewModel
             {
                 Id                      = sow.Id,
@@ -229,7 +323,7 @@ namespace CentralLicenceApp.Controllers
             if (!await ValidateAsync(vm, existing.PartyId))
             {
                 await LoadLookupsAsync(existing.PartyId);
-                ViewBag.PendingRevision = await PendingRevisionAsync(id);
+                ViewBag.PendingRevisions = await PendingRevisionsAsync(id);
                 return View("Form", vm);
             }
 
@@ -240,10 +334,12 @@ namespace CentralLicenceApp.Controllers
             sow.UpdatedBy = CurrentUserId;
             await _repo.UpdateAsync(sow);
 
-            if (await PendingRevisionAsync(id) != null)
+            var pending = await PendingRevisionsAsync(id);
+            if (pending.Count > 0)
             {
                 TempData["Success"] = "Scope of work updated. Now send the revised version to the client for acceptance and signature.";
-                return RedirectToAction(nameof(Links), new { id });
+                // One quotation waiting → go to its flow; several → show all flows.
+                return RedirectToAction(nameof(Links), new { id, quotationId = pending.Count == 1 ? pending[0].QuotationId : null });
             }
             TempData["Success"] = "Scope of work updated.";
             return RedirectToAction(nameof(Index));
@@ -289,9 +385,13 @@ namespace CentralLicenceApp.Controllers
 
         // ── helpers ────────────────────────────────────────────────────────
 
-        /// <summary>The latest link, if the client sent it back for changes (waiting for a revised version).</summary>
-        private async Task<ScopeOfWorkShare?> PendingRevisionAsync(int id) =>
-            (await _shareRepo.GetForScopeOfWorkAsync(id)).FirstOrDefault() is { IsRevisionRequested: true } s ? s : null;
+        /// <summary>For each quotation flow of the agreement, its latest link if the client sent it back for changes.</summary>
+        private async Task<List<ScopeOfWorkShare>> PendingRevisionsAsync(int id) =>
+            (await _shareRepo.GetForScopeOfWorkAsync(id))
+                .GroupBy(s => s.QuotationId)
+                .Select(g => g.First())               // newest first → latest of each flow
+                .Where(s => s.IsRevisionRequested)
+                .ToList();
 
         private static ClientScopeOfWork ToEntity(ClientScopeOfWorkFormViewModel vm) => new()
         {

@@ -17,8 +17,11 @@ namespace CentralLicenceApp.Services
     public interface IScopeOfWorkShareService
     {
         /// <summary>Creates a secure link (freezing the agreement text) and sends it by email and/or WhatsApp.</summary>
+        /// <param name="mergeQuotation">Quotation to merge before the scope of work (frozen into the link), or null.</param>
+        /// <param name="mergeLetter">Authorized Signatory Letter to merge after the scope of work (frozen), or null.</param>
         Task<ShareSendResult> SendLinkAsync(ClientScopeOfWork sow, int? quotationId, string recipientName,
-            string? email, string? mobile, bool viaEmail, bool viaWhatsApp, string baseUrl, int? userId, string? sentByName);
+            string? email, string? mobile, bool viaEmail, bool viaWhatsApp, string baseUrl, int? userId, string? sentByName,
+            Quotation? mergeQuotation = null, LetterSnapshot? mergeLetter = null);
 
         /// <summary>Generates one OTP and sends the same code to the share's email and WhatsApp.</summary>
         Task<OtpSendResult> SendOtpAsync(ScopeOfWorkShare share);
@@ -109,9 +112,10 @@ namespace CentralLicenceApp.Services
         // ── Send link ──────────────────────────────────────────────────────
 
         public async Task<ShareSendResult> SendLinkAsync(ClientScopeOfWork sow, int? quotationId, string recipientName,
-            string? email, string? mobile, bool viaEmail, bool viaWhatsApp, string baseUrl, int? userId, string? sentByName)
+            string? email, string? mobile, bool viaEmail, bool viaWhatsApp, string baseUrl, int? userId, string? sentByName,
+            Quotation? mergeQuotation = null, LetterSnapshot? mergeLetter = null)
         {
-            var previous = (await _repo.GetForScopeOfWorkAsync(sow.Id)).FirstOrDefault();
+            var previous = (await _repo.GetForFlowAsync(sow.Id, quotationId)).FirstOrDefault();
             var isRevision = previous?.IsRevisionRequested == true;
 
             var token = NewToken();
@@ -133,8 +137,25 @@ namespace CentralLicenceApp.Services
                 SnapshotStartDate  = sow.ImplementationStartDate,
                 SnapshotEndDate    = sow.ImplementationEndDate,
                 SnapshotGoLiveDate = sow.GoLiveDate,
+                IncludeQuotation   = mergeQuotation != null,
+                IncludeLetter      = mergeLetter != null,
+                QuotationSnapshotJson = mergeQuotation == null ? null : System.Text.Json.JsonSerializer.Serialize(mergeQuotation),
+                LetterSnapshotJson    = mergeLetter == null ? null : System.Text.Json.JsonSerializer.Serialize(mergeLetter),
             };
             share.ContentHash = ContentFingerprint(share, sow.PartyName);
+
+            // What the client receives, for the messages: "Quotation QT/.., Scope of Work .. and Authorization Letter .."
+            var parts = new List<string>();
+            if (mergeQuotation != null) parts.Add($"Quotation {mergeQuotation.QuotationNo}");
+            parts.Add($"Scope of Work {sow.AgreementName}");
+            if (mergeLetter != null) parts.Add($"Authorized Signatory Letter {mergeLetter.LetterName}");
+            var docsText = parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1];
+            string DocsHtml() => parts.Count == 1
+                ? $"the Scope of Work agreement <strong>{Enc(sow.AgreementName)}</strong>"
+                : "these documents (one combined document): <strong>" + Enc(docsText) + "</strong>";
+            string DocsWa() => parts.Count == 1
+                ? $"the Scope of Work agreement {B(sow.AgreementName)}"
+                : $"these documents (one combined document): {B(docsText)}";
             var id = await _repo.CreateAsync(share);
 
             var link = $"{baseUrl.TrimEnd('/')}/sow/{token}";
@@ -144,12 +165,13 @@ namespace CentralLicenceApp.Services
 
             if (viaEmail && share.RecipientEmail != null)
             {
+                var what = mergeQuotation != null ? $"Quotation {mergeQuotation.QuotationNo} & Scope of Work" : "Scope of Work";
                 var subject = isRevision
-                    ? $"Revised Scope of Work for your review and signature – {sow.AgreementName}"
-                    : $"Scope of Work for your review and signature – {sow.AgreementName}";
+                    ? $"Revised {what} for your review and signature – {sow.AgreementName}"
+                    : $"{what} for your review and signature – {sow.AgreementName}";
                 var intro = isRevision
-                    ? $"<p><strong>{Enc(company)}</strong> has revised the Scope of Work agreement <strong>{Enc(sow.AgreementName)}</strong> based on your comments. Please review the updated version and sign, or request further changes.</p>"
-                    : $"<p><strong>{Enc(company)}</strong> has shared the Scope of Work agreement <strong>{Enc(sow.AgreementName)}</strong> with you for review and signature.</p>";
+                    ? $"<p><strong>{Enc(company)}</strong> has revised {DocsHtml()} based on your comments. Please review the updated version and sign, or request further changes.</p>"
+                    : $"<p><strong>{Enc(company)}</strong> has shared {DocsHtml()} with you for review and signature.</p>";
                 var body = EmailShell(company, $@"
                     <p>Dear {Enc(recipientName)},</p>
                     {intro}
@@ -169,10 +191,14 @@ namespace CentralLicenceApp.Services
 
             if (viaWhatsApp && share.RecipientMobile != null)
             {
-                var text = (isRevision
-                               ? $"Dear {recipientName},\n\n*{company}* has revised the Scope of Work *{sow.AgreementName}* based on your comments. Please review the updated version.\n\n"
-                               : $"Dear {recipientName},\n\n*{company}* has shared the Scope of Work *{sow.AgreementName}* for your review and signature.\n\n") +
-                           $"Open: {link}\n\nYou will receive a one-time code (OTP) to open it. Valid until {expires}.";
+                var intro = isRevision
+                    ? $"{B(company)} has revised {DocsWa()} based on your comments. Please review the updated version and sign, or request further changes."
+                    : $"{B(company)} has shared {DocsWa()} with you for review and signature.";
+                var text = WaCard(company,
+                    $"Dear {recipientName},\n\n{intro}\n\n" +
+                    $"👉 *Review & Sign*\n{link}\n\n" +
+                    $"🔒 For your security, a one-time code (OTP) will be sent to your email and WhatsApp when you open the link.\n" +
+                    $"📅 Link valid until {B(expires)}");
                 var wa = await _whatsApp.SendTextMessageAsync(share.RecipientMobile, text, ModuleCode, id, sentBy: sentByName);
                 result.WhatsAppSent = wa.Success;
                 result.WhatsAppError = wa.Success ? null : wa.ErrorMessage;
@@ -220,8 +246,11 @@ namespace CentralLicenceApp.Services
 
             if (!string.IsNullOrWhiteSpace(share.RecipientMobile))
             {
-                var text = $"*{otp}* is your verification code to open the Scope of Work *{share.SnapshotName}* from {company}.\n\n" +
-                           $"Valid for {OtpValidMinutes} minutes. Do not share this code.";
+                var text = WaCard(company,
+                    $"Dear {share.RecipientName},\n\nUse this code to open the Scope of Work {B(share.SnapshotName)}:\n\n" +
+                    $"🔑 *{otp}*\n\n" +
+                    $"⏱ Valid for {OtpValidMinutes} minutes.\n" +
+                    $"⚠️ Do not share this code with anyone. If you did not request it, you can ignore this message.");
                 var wa = await _whatsApp.SendTextMessageAsync(share.RecipientMobile, text, ModuleCode, share.Id, sentBy: "Client portal");
                 result.WhatsAppSent = wa.Success;
                 result.WhatsAppError = wa.Success ? null : wa.ErrorMessage;
@@ -317,7 +346,9 @@ namespace CentralLicenceApp.Services
                     }
                     if (!string.IsNullOrWhiteSpace(share.RecipientMobile))
                     {
-                        var text = $"Dear {signer},\n\nThank you for signing the Scope of Work *{share.SnapshotName}* on {signedOn}.\nThe signed copy is attached.\n\n– {company}";
+                        var text = WaCard(company,
+                            $"Dear {signer},\n\n✅ Thank you. You signed the Scope of Work {B(share.SnapshotName)} on {B(signedOn)}.\n\n" +
+                            $"📎 The signed copy is attached for your records.");
                         await SafeAsync(log, async () => await whatsApp.SendTextMessageAsync(share.RecipientMobile, text, ModuleCode, share.Id,
                             await DocUrlAsync(), pdfFileName, "Client portal"));
                     }
@@ -344,7 +375,12 @@ namespace CentralLicenceApp.Services
                         }
                         if (!string.IsNullOrWhiteSpace(u.PhoneNumber))
                         {
-                            var text = $"Dear {name},\n\n*{sow.PartyName}* has signed the Scope of Work *{share.SnapshotName}* on {signedOn} (signed by {signer}).\nThe signed copy is attached.";
+                            var text = WaCard(company,
+                                $"Dear {name},\n\n✅ {B(sow.PartyName)} has signed the Scope of Work {B(share.SnapshotName)}.\n\n" +
+                                $"✍️ Signed by: {signer}{(string.IsNullOrWhiteSpace(share.SignerDesignation) ? "" : ", " + share.SignerDesignation)}\n" +
+                                $"📅 Signed on: {signedOn}\n" +
+                                (share.QuotationNo == null ? "" : $"🧾 Quotation: {share.QuotationNo}\n") +
+                                $"\n📎 The signed copy is attached. You are receiving this as an authorised signatory.");
                             await SafeAsync(log, async () => await whatsApp.SendTextMessageAsync(u.PhoneNumber, text, ModuleCode, share.Id,
                                 await DocUrlAsync(), pdfFileName, "Client portal"));
                         }
@@ -399,8 +435,14 @@ namespace CentralLicenceApp.Services
                         }
                         if (!string.IsNullOrWhiteSpace(u.PhoneNumber))
                         {
-                            var text = $"Dear {name},\n\n*{sow.PartyName}* has requested changes to the Scope of Work *{share.SnapshotName}* ({when}, by {by}):\n\n" +
-                                       $"\"{Helpers.HtmlText.Truncate(share.RevisionComments ?? "", 1500)}\"\n\nPlease revise and send the updated version: {linksUrl}";
+                            var text = WaCard(company,
+                                $"Dear {name},\n\n⚠️ {B(sow.PartyName)} has sent the Scope of Work {B(share.SnapshotName)} back for revision instead of signing.\n\n" +
+                                $"👤 Requested by: {by}\n" +
+                                $"📅 Requested on: {when}\n" +
+                                (share.QuotationNo == null ? "" : $"🧾 Quotation: {share.QuotationNo}\n") +
+                                $"\n💬 *Client comments:*\n{Quote(Helpers.HtmlText.Truncate(share.RevisionComments ?? "", 1500))}\n\n" +
+                                $"Please update the agreement and send the revised version to the client.\n\n" +
+                                $"👉 *Open agreement*\n{linksUrl}");
                             await SafeAsync(log, async () => await whatsApp.SendTextMessageAsync(u.PhoneNumber, text, ModuleCode, share.Id, sentBy: "Client portal"));
                         }
                     }
@@ -434,7 +476,8 @@ namespace CentralLicenceApp.Services
         private static string ContentFingerprint(ScopeOfWorkShare s, string? partyName) =>
             Sha256Hex(string.Join("\n", s.SnapshotName, partyName,
                 s.SnapshotStartDate?.ToString("yyyy-MM-dd"), s.SnapshotEndDate?.ToString("yyyy-MM-dd"),
-                s.SnapshotGoLiveDate?.ToString("yyyy-MM-dd"), s.SnapshotContent));
+                s.SnapshotGoLiveDate?.ToString("yyyy-MM-dd"), s.SnapshotContent,
+                s.QuotationSnapshotJson ?? "", s.LetterSnapshotJson ?? ""));
 
         private static string Sha256Hex(string value) =>
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
@@ -461,6 +504,23 @@ namespace CentralLicenceApp.Services
         }
 
         private static string Enc(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
+
+        // ── WhatsApp layout (WhatsApp shows plain text with *bold*, _italic_, emoji and clickable links; no HTML or buttons) ──
+
+        private const string WaRule = "━━━━━━━━━━━━━━━━━━";
+
+        /// <summary>Same look as the email: company header, body, automated-message footer.</summary>
+        private static string WaCard(string company, string body) =>
+            $"*{WaPlain(company).ToUpperInvariant()}*\n{WaRule}\n\n{body.Trim()}\n\n{WaRule}\n_This is an automated message from {WaPlain(company)}._";
+
+        /// <summary>Bold text; formatting characters inside the value are removed so they can't break the layout.</summary>
+        private static string B(string? s) { var v = WaPlain(s); return v.Length == 0 ? "" : $"*{v}*"; }
+
+        private static string WaPlain(string? s) => (s ?? string.Empty).Replace("*", "").Replace("~", "").Replace("`", "").Trim();
+
+        /// <summary>Quote block: every line prefixed with "> ".</summary>
+        private static string Quote(string text) =>
+            string.Join("\n", text.Replace("\r\n", "\n").Split('\n').Select(l => "> " + l.TrimEnd()));
 
         private static string EmailShell(string company, string inner) => $@"
 <div style='font-family:Segoe UI,Arial,sans-serif;background:#f1f5f9;padding:24px;'>

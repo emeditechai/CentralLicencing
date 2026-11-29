@@ -92,6 +92,23 @@ namespace CentralLicenceApp.Helpers
             return currentPath;
         }
 
+        /// <summary>
+        /// Copies an image saved by this store to a new file (so two records never share one file:
+        /// deleting/replacing one must not break the other). Returns the new path, or null if not copyable.
+        /// </summary>
+        public async Task<string?> CopyAsync(string? webPath)
+        {
+            var prefix = $"/uploads/{_folder}/";
+            if (string.IsNullOrWhiteSpace(webPath) || !webPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+            var src = Path.Combine(_env.WebRootPath, "uploads", _folder, Path.GetFileName(webPath));
+            if (!File.Exists(src)) return null;
+            var name = $"{Guid.NewGuid():N}{Path.GetExtension(src).ToLowerInvariant()}";
+            await using (var from = File.OpenRead(src))
+            await using (var to = File.Create(Path.Combine(_env.WebRootPath, "uploads", _folder, name)))
+                await from.CopyToAsync(to);
+            return $"/uploads/{_folder}/{name}";
+        }
+
         /// <summary>Deletes a file previously saved by this store (ignores anything outside its folder).</summary>
         public void Delete(string? webPath)
         {

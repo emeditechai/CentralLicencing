@@ -75,6 +75,9 @@ namespace CentralLicenceApp.Models.ViewModels
         [Display(Name = "Scope of Work")]
         public int? ScopeOfWorkId { get; set; }
 
+        [Display(Name = "Authorized Signatory Letter")]
+        public int? AuthorizedSignatoryLetterId { get; set; }
+
         public List<QuotationLineViewModel> Lines { get; set; } = new();
 
         /// <summary>Selected authorised signatory user IDs (max 3).</summary>

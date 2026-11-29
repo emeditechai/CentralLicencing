@@ -1,0 +1,33 @@
+@model (List<CentralLicenceApp.Models.UserMaster> Signatories, string Caption)
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@* Provider signatories (1 → right; 2 → left/right; 3+ → left/centre/right). Missing image files leave room to sign by hand. *@
+@{
+    var sigs = Model.Signatories ?? new();
+    string[] sigPos = sigs.Count == 1 ? new[] { "right" } : sigs.Count == 2 ? new[] { "left", "right" } : new[] { "left", "center", "right" };
+}
+@if (sigs.Any())
+{
+    <div class="sig-section">
+        <div class="sig-caption">@Model.Caption</div>
+        <div class="sig-row @(sigs.Count == 1 ? "one" : "")">
+            @for (var i = 0; i < sigs.Count; i++)
+            {
+                var sig = sigs[i];
+                var sigName = string.IsNullOrWhiteSpace(sig.FullName) ? sig.Username : sig.FullName;
+                <div class="sig-block @sigPos[Math.Min(i, sigPos.Length - 1)]">
+                    @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sig.DigitalSignaturePath))
+                    {
+                        <img class="sig-img" src="@Url.Content(sig.DigitalSignaturePath)" alt="Signature of @sigName" />
+                    }
+                    else
+                    {
+                        <div class="sig-space"></div>
+                    }
+                    <div class="sig-line"></div>
+                    <div class="sig-name">@sigName</div>
+                    <div class="sig-label">Authorised Signatory</div>
+                </div>
+            }
+        </div>
+    </div>
+}

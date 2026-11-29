@@ -1,0 +1,24 @@
+@model (List<(int Id, string QuotationNo)> Items, int? ExcludeId, string Label)
+@*
+    Chips linking to the quotations that use a Scope of Work / Signatory Letter.
+    One record can be reused by many quotations; ExcludeId hides the quotation being viewed.
+*@
+@{
+    var items = (Model.Items ?? new()).Where(q => q.Id != Model.ExcludeId).ToList();
+    const int show = 5;
+}
+@if (items.Any())
+{
+    <div class="d-flex flex-wrap align-items-center gap-1" style="font-size:.78rem;">
+        <span class="text-muted me-1">@Model.Label</span>
+        @foreach (var q in items.Take(show))
+        {
+            <a asp-controller="Quotation" asp-action="Details" asp-route-id="@q.Id" class="badge rounded-pill text-decoration-none"
+               style="background:#eef2ff;color:#4338ca;font-weight:500;" title="Open quotation @q.QuotationNo">@q.QuotationNo</a>
+        }
+        @if (items.Count > show)
+        {
+            <span class="text-muted">+@(items.Count - show) more</span>
+        }
+    </div>
+}

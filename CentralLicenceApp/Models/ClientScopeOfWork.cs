@@ -95,6 +95,12 @@ namespace CentralLicenceApp.Models.ViewModels
         public IFormFile? HeaderImageFile { get; set; }
         public IFormFile? FooterImageFile { get; set; }
         public bool RemoveHeaderImage { get; set; }
+
+        /// <summary>Set when created from a quotation: the new agreement is linked to it after saving.</summary>
+        public int? ForQuotationId { get; set; }
+
+        /// <summary>New agreement started as a copy of this one (header/footer images are duplicated on save).</summary>
+        public int? CopyFromId { get; set; }
         public bool RemoveFooterImage { get; set; }
 
         public bool IsNew => Id == 0;

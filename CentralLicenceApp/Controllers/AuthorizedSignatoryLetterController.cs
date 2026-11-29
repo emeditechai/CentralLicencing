@@ -37,7 +37,9 @@ namespace CentralLicenceApp.Controllers
         public async Task<IActionResult> Index(string? search)
         {
             ViewBag.Search = search;
-            return View(await _repo.GetAllAsync(search));
+            var list = await _repo.GetAllAsync(search);
+            ViewBag.LinkedQuotations = await _repo.GetLinkedQuotationsAsync(list.Select(l => l.Id));
+            return View(list);
         }
 
         // GET /AuthorizedSignatoryLetter/Print/5  (A4 print preview; ?autoprint=true opens the print dialog)
@@ -138,6 +140,12 @@ namespace CentralLicenceApp.Controllers
         public async Task<IActionResult> Delete(int id)
         {
             var existing = await _repo.GetByIdAsync(id);
+            var linked = existing == null ? 0 : await _repo.CountLinkedQuotationsAsync(id);
+            if (linked > 0)
+            {
+                TempData["Error"] = $"This letter can't be deleted because {linked} quotation(s) use it. Unlink it from those quotations first, or mark it inactive.";
+                return RedirectToAction(nameof(Index));
+            }
             if (existing != null && await _repo.DeleteAsync(id))
             {
                 _images.Delete(existing.LetterHeadPath);

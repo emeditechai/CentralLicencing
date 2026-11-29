@@ -30,6 +30,11 @@ namespace CentralLicenceApp.Models
         /// <summary>Populated from ClientScopeOfWork.AgreementName on load — not stored.</summary>
         public string? ScopeOfWorkName { get; set; }
 
+        /// <summary>Optional FK to AuthorizedSignatoryLetter (bound to the quotation; no client signing).</summary>
+        public int? AuthorizedSignatoryLetterId { get; set; }
+        /// <summary>Populated from AuthorizedSignatoryLetter.LetterName on load — not stored.</summary>
+        public string? SignatoryLetterName { get; set; }
+
         public decimal SubTotal { get; set; }
         public decimal TotalCgst { get; set; }
         public decimal TotalSgst { get; set; }

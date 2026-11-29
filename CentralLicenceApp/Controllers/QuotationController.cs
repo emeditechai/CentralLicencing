@@ -27,6 +27,7 @@ namespace CentralLicenceApp.Controllers
         private readonly ITermsConditionTemplateRepository _termsRepo;
         private readonly IClientScopeOfWorkRepository _sowRepo;
         private readonly IScopeOfWorkShareRepository _sowShareRepo;
+        private readonly IAuthorizedSignatoryLetterRepository _letterRepo;
     private readonly IFinancialYearMasterRepository _fyRepo;
         private readonly ILogger<QuotationController> _logger;
 
@@ -42,6 +43,7 @@ namespace CentralLicenceApp.Controllers
 ITermsConditionTemplateRepository termsRepo,
             IClientScopeOfWorkRepository sowRepo,
             IScopeOfWorkShareRepository sowShareRepo,
+            IAuthorizedSignatoryLetterRepository letterRepo,
         IFinancialYearMasterRepository fyRepo,
             ILogger<QuotationController> logger)
     {
@@ -56,6 +58,7 @@ ITermsConditionTemplateRepository termsRepo,
         _termsRepo       = termsRepo;
         _sowRepo         = sowRepo;
         _sowShareRepo    = sowShareRepo;
+        _letterRepo      = letterRepo;
         _fyRepo          = fyRepo;
         _logger          = logger;
         }
@@ -94,7 +97,8 @@ ITermsConditionTemplateRepository termsRepo,
             ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
             ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
             ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
             return View(vm);
         }
 
@@ -111,6 +115,7 @@ ITermsConditionTemplateRepository termsRepo,
                 ModelState.AddModelError(nameof(vm.Lines), "Add at least one line item.");
 
             await ValidateScopeOfWorkAsync(vm);
+            await ValidateSignatoryLetterAsync(vm);
 
             if (!ModelState.IsValid)
             {
@@ -118,7 +123,8 @@ ITermsConditionTemplateRepository termsRepo,
                 ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
                 ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
                 ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
                 return View(vm);
             }
 
@@ -130,7 +136,8 @@ ITermsConditionTemplateRepository termsRepo,
                 ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
                 ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
                 ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
                 return View(vm);
             }
 
@@ -160,6 +167,7 @@ ITermsConditionTemplateRepository termsRepo,
                 Notes              = vm.Notes?.Trim(),
                 TermsConditionTemplateId = vm.TermsConditionTemplateId,
                 ScopeOfWorkId      = vm.ScopeOfWorkId,
+                AuthorizedSignatoryLetterId = vm.AuthorizedSignatoryLetterId,
                 SubTotal           = subTotal,
                 TotalCgst          = totalCgst,
                 TotalSgst          = totalSgst,
@@ -186,21 +194,28 @@ ITermsConditionTemplateRepository termsRepo,
             var q = await _quotationRepo.GetByIdAsync(id);
             if (q == null) return NotFound();
             ViewBag.CompanySettings = await GetCompanySettingsAsync();
-            ViewBag.ScopeOfWorks = await _sowRepo.GetOptionsForPartyAsync(q.PartyId, q.ScopeOfWorkId);
+            ViewBag.ScopeOfWorks = await _sowRepo.GetOptionsForPartyAsync(q.PartyId, q.ScopeOfWorkId, q.Id);
+            ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(q.AuthorizedSignatoryLetterId);
+            ViewBag.SowQuotations = q.ScopeOfWorkId.HasValue
+                ? (await _sowRepo.GetLinkedQuotationsAsync(new[] { q.ScopeOfWorkId.Value })).GetValueOrDefault(q.ScopeOfWorkId.Value) : null;
+            ViewBag.LetterQuotations = q.AuthorizedSignatoryLetterId.HasValue
+                ? (await _letterRepo.GetLinkedQuotationsAsync(new[] { q.AuthorizedSignatoryLetterId.Value })).GetValueOrDefault(q.AuthorizedSignatoryLetterId.Value) : null;
             if (q.ScopeOfWorkId.HasValue)
             {
-                var latest = await _sowShareRepo.GetLatestByScopeOfWorkAsync(new[] { q.ScopeOfWorkId.Value });
-                ViewBag.SowLatestShare = latest.GetValueOrDefault(q.ScopeOfWorkId.Value);
+                // This quotation's own flow only (other quotations using the same agreement are separate).
+                ViewBag.SowLatestShare = (await _sowShareRepo.GetForFlowAsync(q.ScopeOfWorkId.Value, q.Id)).FirstOrDefault();
                 ViewBag.SowParty = await _partyRepo.GetByIdAsync(q.PartyId);
             }
             return View(q);
         }
 
         // GET /Quotation/ScopeOfWorkOptions?partyId=5  (refreshes the dropdown when the client changes)
-        public async Task<IActionResult> ScopeOfWorkOptions(int partyId, int? includeId)
+        public async Task<IActionResult> ScopeOfWorkOptions(int partyId, int? includeId, int quotationId = 0)
         {
             if (partyId <= 0) return Json(Array.Empty<object>());
-            var options = await _sowRepo.GetOptionsForPartyAsync(partyId, includeId);
+            // includeId is only honoured if it is this quotation's own saved agreement.
+            int? current = quotationId > 0 ? (await _quotationRepo.GetByIdAsync(quotationId))?.ScopeOfWorkId : null;
+            var options = await _sowRepo.GetOptionsForPartyAsync(partyId, includeId == current ? current : null, quotationId);
             return Json(options.Select(o => new
             {
                 id = o.Id,
@@ -225,11 +240,14 @@ ITermsConditionTemplateRepository termsRepo,
             }
             if (scopeOfWorkId == q.ScopeOfWorkId)
             {
-                TempData["Error"] = scopeOfWorkId.HasValue ? "That scope of work is already linked." : "No scope of work is linked.";
+                // Nothing changed (same option submitted) – not an error.
+                TempData["Warning"] = scopeOfWorkId.HasValue
+                    ? $"No change: <strong>{System.Net.WebUtility.HtmlEncode(q.ScopeOfWorkName)}</strong> is already linked to this quotation."
+                    : "No change: this quotation has no scope of work linked.";
                 return RedirectToAction(nameof(Details), new { id });
             }
 
-            var error = await CheckScopeOfWorkAsync(scopeOfWorkId, q.PartyId, q.ScopeOfWorkId);
+            var error = await CheckScopeOfWorkAsync(scopeOfWorkId, q.PartyId, q.ScopeOfWorkId, q.Id);
             if (error != null)
             {
                 TempData["Error"] = error;
@@ -241,31 +259,77 @@ ITermsConditionTemplateRepository termsRepo,
             return RedirectToAction(nameof(Details), new { id });
         }
 
+        // POST /Quotation/LinkSignatoryLetter/5  (bind, change or remove the Authorized Signatory Letter)
+        [HttpPost, ValidateAntiForgeryToken]
+        [Authorize(Roles = "Administrator")]
+        [CentralLicenceApp.Filters.RequiresPermission(Permissions.Edit)]
+        public async Task<IActionResult> LinkSignatoryLetter(int id, int? letterId)
+        {
+            var q = await _quotationRepo.GetByIdAsync(id);
+            if (q == null) return NotFound();
+            if (q.IsCancelled)
+            {
+                TempData["Error"] = "Cancelled quotations can't be changed.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            if (letterId == q.AuthorizedSignatoryLetterId)
+            {
+                // Nothing changed (same option submitted) – not an error.
+                TempData["Warning"] = letterId.HasValue
+                    ? $"No change: <strong>{System.Net.WebUtility.HtmlEncode(q.SignatoryLetterName)}</strong> is already bound to this quotation."
+                    : "No change: this quotation has no letter bound.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            if (letterId.HasValue && !(await _letterRepo.GetOptionsAsync(q.AuthorizedSignatoryLetterId)).Any(o => o.Id == letterId.Value))
+            {
+                TempData["Error"] = "The selected letter doesn't exist or is inactive.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            await _quotationRepo.UpdateSignatoryLetterAsync(id, letterId);
+            TempData["Success"] = letterId.HasValue ? "Authorized signatory letter bound to the quotation." : "Authorized signatory letter removed.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        /// <summary>The letter must exist and be active (one already bound may stay after being made inactive).</summary>
+        private async Task ValidateSignatoryLetterAsync(QuotationFormViewModel vm)
+        {
+            if (!vm.AuthorizedSignatoryLetterId.HasValue) return;
+            int? current = vm.Id > 0 ? (await _quotationRepo.GetByIdAsync(vm.Id))?.AuthorizedSignatoryLetterId : null;
+            if (!(await _letterRepo.GetOptionsAsync(current)).Any(o => o.Id == vm.AuthorizedSignatoryLetterId.Value))
+                ModelState.AddModelError(nameof(vm.AuthorizedSignatoryLetterId), "The selected letter doesn't exist or is inactive.");
+        }
+
         // ── Scope of Work helpers ─────────────────────────────────────────
 
-        private async Task LoadScopeOfWorksAsync(int partyId, int? currentId) =>
+        private async Task LoadScopeOfWorksAsync(int partyId, int? currentId, int quotationId = 0) =>
             ViewBag.ScopeOfWorks = partyId > 0
-                ? await _sowRepo.GetOptionsForPartyAsync(partyId, currentId)
+                ? await _sowRepo.GetOptionsForPartyAsync(partyId, currentId, quotationId)
                 : new System.Collections.Generic.List<ScopeOfWorkOption>();
 
         private async Task ValidateScopeOfWorkAsync(QuotationFormViewModel vm)
         {
             if (!vm.ScopeOfWorkId.HasValue) return;
             int? current = vm.Id > 0 ? (await _quotationRepo.GetByIdAsync(vm.Id))?.ScopeOfWorkId : null;
-            var error = await CheckScopeOfWorkAsync(vm.ScopeOfWorkId, vm.PartyId, current);
+            var error = await CheckScopeOfWorkAsync(vm.ScopeOfWorkId, vm.PartyId, current, vm.Id);
             if (error != null) ModelState.AddModelError(nameof(vm.ScopeOfWorkId), error);
         }
 
         /// <summary>
-        /// The agreement must exist, belong to the quotation's client and be active
-        /// (an agreement already linked may stay linked after it was made inactive).
+        /// The agreement must exist, belong to the quotation's client, be active and not be linked to
+        /// another quotation (a scope of work belongs to one quotation). The quotation's current agreement
+        /// may stay linked even if it was later made inactive.
         /// </summary>
-        private async Task<string?> CheckScopeOfWorkAsync(int? scopeOfWorkId, int partyId, int? currentId)
+        private async Task<string?> CheckScopeOfWorkAsync(int? scopeOfWorkId, int partyId, int? currentId, int quotationId)
         {
             if (!scopeOfWorkId.HasValue) return null;
-            var options = await _sowRepo.GetOptionsForPartyAsync(partyId, currentId);
-            return options.Any(o => o.Id == scopeOfWorkId.Value)
-                ? null
+            var options = await _sowRepo.GetOptionsForPartyAsync(partyId, currentId, quotationId);
+            if (options.Any(o => o.Id == scopeOfWorkId.Value)) return null;
+
+            var usedBy = (await _sowRepo.GetLinkedQuotationsAsync(new[] { scopeOfWorkId.Value }))
+                .GetValueOrDefault(scopeOfWorkId.Value)?.Where(x => x.Id != quotationId).Select(x => x.QuotationNo).ToList();
+            return usedBy is { Count: > 0 }
+                ? $"That scope of work is already linked to quotation {string.Join(", ", usedBy)}. Each quotation needs its own scope of work — create a new one for this quotation."
                 : "The selected scope of work doesn't belong to this client or is inactive.";
         }
 
@@ -291,6 +355,7 @@ ITermsConditionTemplateRepository termsRepo,
                 Notes              = q.Notes,
                 TermsConditionTemplateId = q.TermsConditionTemplateId,
                 ScopeOfWorkId      = q.ScopeOfWorkId,
+                AuthorizedSignatoryLetterId = q.AuthorizedSignatoryLetterId,
                 Lines              = q.Lines.Select(l => new QuotationLineViewModel
                 {
                     SNo             = l.SNo,
@@ -316,7 +381,8 @@ ITermsConditionTemplateRepository termsRepo,
             ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
             ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
             ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
             return View(vm);
         }
 
@@ -332,6 +398,7 @@ ITermsConditionTemplateRepository termsRepo,
                 ModelState.AddModelError(nameof(vm.Lines), "Add at least one line item.");
 
             await ValidateScopeOfWorkAsync(vm);
+            await ValidateSignatoryLetterAsync(vm);
 
             if (!ModelState.IsValid)
             {
@@ -339,7 +406,8 @@ ITermsConditionTemplateRepository termsRepo,
                 ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
                 ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
                 ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
                 return View(vm);
             }
 
@@ -351,7 +419,8 @@ ITermsConditionTemplateRepository termsRepo,
                 ViewBag.CompanyGstin = (await GetCompanySettingsAsync())?.GSTCode ?? string.Empty;
                 ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
                 ViewBag.TermsTemplates = (await _termsRepo.GetAllActiveAsync()).ToList();
-                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId);
+                await LoadScopeOfWorksAsync(vm.PartyId, vm.ScopeOfWorkId, vm.Id);
+                ViewBag.SignatoryLetters = await _letterRepo.GetOptionsAsync(vm.AuthorizedSignatoryLetterId);
                 return View(vm);
             }
 
@@ -381,6 +450,7 @@ ITermsConditionTemplateRepository termsRepo,
                 Notes              = vm.Notes?.Trim(),
                 TermsConditionTemplateId = vm.TermsConditionTemplateId,
                 ScopeOfWorkId      = vm.ScopeOfWorkId,
+                AuthorizedSignatoryLetterId = vm.AuthorizedSignatoryLetterId,
                 SubTotal           = subTotal,
                 TotalCgst          = totalCgst,
                 TotalSgst          = totalSgst,
