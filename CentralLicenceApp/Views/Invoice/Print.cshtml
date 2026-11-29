@@ -1,4 +1,5 @@
 @model CentralLicenceApp.Models.Invoice
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
 @using CentralLicenceApp.Models
 @using CentralLicenceApp.Repositories
 @inject ICompanySettingsRepository CompanySettingsRepo
@@ -417,7 +418,8 @@
             var posClass = posClasses[si];
             var sigName  = string.IsNullOrWhiteSpace(sig.FullName) ? sig.Username : sig.FullName;
             <div class="sig-block @posClass">
-                @if (!string.IsNullOrWhiteSpace(sig.DigitalSignaturePath))
+                @* Hide the image when the file is missing on this server; the line leaves room to sign by hand. *@
+                @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sig.DigitalSignaturePath))
                 {
                     <img class="sig-img" src="@Url.Content(sig.DigitalSignaturePath)" alt="@sigName" />
                 }
