@@ -51,6 +51,13 @@ builder.Services.AddScoped<IEmployeeTypeRepository>(_ => new EmployeeTypeReposit
 builder.Services.AddScoped<IPricingModelRepository>(_ => new PricingModelRepository(connStr));
 builder.Services.AddScoped<IExpenseCategoryRepository>(_ => new ExpenseCategoryRepository(connStr));
 builder.Services.AddScoped<ITermsConditionTemplateRepository>(_ => new TermsConditionTemplateRepository(connStr));
+// Administration › Authorized Signatory Letter Master
+builder.Services.AddScoped<IAuthorizedSignatoryLetterRepository>(_ => new AuthorizedSignatoryLetterRepository(connStr));
+// Business Unit › Client Scope of Work Agreement
+builder.Services.AddScoped<IClientScopeOfWorkRepository>(_ => new ClientScopeOfWorkRepository(connStr));
+// Scope of Work → client portal (secure link, OTP, e-signature)
+builder.Services.AddScoped<IScopeOfWorkShareRepository>(_ => new ScopeOfWorkShareRepository(connStr));
+builder.Services.AddScoped<IScopeOfWorkShareService, ScopeOfWorkShareService>();
 builder.Services.AddScoped<IProductMasterRepository>(_ => new ProductMasterRepository(connStr));
 builder.Services.AddScoped<IProductRateRepository>(_ => new ProductRateRepository(connStr));
 builder.Services.AddScoped<IProductRateDiscountRepository>(_ => new ProductRateDiscountRepository(connStr));
@@ -297,6 +304,28 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
         logger.LogWarning(ex, "Central Company menu seeding encountered an error (non-blocking).");
+    }
+
+    // Ensure Administration › Authorized Signatory Letter Master table + menu exist
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IAuthorizedSignatoryLetterRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Authorized Signatory Letter seeding encountered an error (non-blocking).");
+    }
+
+    // Ensure Business Unit › Client Scope of Work Agreement tables + menu exist
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IClientScopeOfWorkRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Client Scope of Work seeding encountered an error (non-blocking).");
     }
 
     // Ensure Client Enquiry tables + CRM › Client Enquiry menu exist

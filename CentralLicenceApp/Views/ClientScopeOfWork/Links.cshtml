@@ -1,0 +1,148 @@
+@model CentralLicenceApp.Models.ClientScopeOfWork
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = "Client links – " + Model.AgreementName;
+    var shares = ViewBag.Shares as List<ScopeOfWorkShare> ?? new();
+    var anySigned = shares.Any(s => s.IsSigned);
+    var pending = shares.FirstOrDefault() is { IsRevisionRequested: true } p ? p : null;
+}
+
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@Model.AgreementName</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@Model.PartyName · links sent to the client for signature</p>
+    </div>
+    <div class="ms-auto d-flex gap-2">
+        <a asp-action="Print" asp-route-id="@Model.Id" asp-permission="ClientScopeOfWork:Print" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" style="border-radius:8px;">
+            <i class="bi bi-eye me-1"></i>Current version
+        </a>
+        @if (Model.IsActive)
+        {
+            <button type="button" class="btn btn-sm text-white" style="background:#4f46e5;border-radius:8px;" asp-permission="ClientScopeOfWork:Edit"
+                    data-bs-toggle="modal" data-bs-target="#sendSowModal"
+                    data-sow-id="@Model.Id" data-sow-name="@Model.AgreementName"
+                    data-recipient="@(ViewBag.PartyContact ?? Model.PartyName)" data-email="@ViewBag.PartyEmail" data-mobile="@ViewBag.PartyMobile"
+                    data-signed="@(anySigned ? "true" : "false")">
+                <i class="bi bi-send me-1"></i>@(pending != null ? "Send revised version" : "Send to client")
+            </button>
+        }
+    </div>
+</div>
+
+@if (pending != null)
+{
+    <div class="alert alert-warning d-flex gap-3 align-items-start" role="status">
+        <i class="bi bi-arrow-return-left fs-4" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+            <div class="fw-bold">The client requested changes</div>
+            <div class="small mb-2">@pending.RevisionRequestedBy · @pending.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt") · version @pending.VersionNo</div>
+            <div style="white-space:pre-wrap;">@pending.RevisionComments</div>
+            <div class="small mt-2">Next: <a asp-action="Edit" asp-route-id="@Model.Id" class="fw-semibold">edit the agreement</a>, then use <strong>Send revised version</strong> above. The client will be asked to accept and sign the new version.</div>
+        </div>
+    </div>
+}
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table tbl-clean mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">Ver.</th>
+                        <th>Sent</th>
+                        <th>To</th>
+                        <th>Status</th>
+                        <th>Opened / Verified</th>
+                        <th>Client response</th>
+                        <th>Quotation</th>
+                        <th class="pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!shares.Any())
+                    {
+                        <tr><td colspan="8" class="text-center py-5 text-muted"><i class="bi bi-send fs-1 d-block mb-2"></i>Not sent to the client yet</td></tr>
+                    }
+                    @foreach (var s in shares)
+                    {
+                        <tr>
+                            <td class="ps-3 fw-semibold" style="font-size:.85rem;color:#475569;">v@(s.VersionNo)</td>
+                            <td style="font-size:.82rem;">
+                                @s.SentAt.ToString("dd MMM yyyy, hh:mm tt")
+                                <div class="text-muted" style="font-size:.75rem;">@s.SentByName · expires @s.ExpiresAt.ToString("dd MMM yyyy")</div>
+                            </td>
+                            <td style="font-size:.82rem;">
+                                <div>@s.RecipientName</div>
+                                @if (s.SentViaEmail) { <div class="text-muted"><i class="bi bi-envelope me-1"></i>@s.RecipientEmail</div> }
+                                @if (s.SentViaWhatsApp) { <div class="text-muted"><i class="bi bi-whatsapp me-1"></i>@s.RecipientMobile</div> }
+                            </td>
+                            <td><span class="badge rounded-pill px-2 py-1" style="font-size:.75rem;@s.BadgeStyle">@s.DisplayStatus</span></td>
+                            <td style="font-size:.8rem;">
+                                <div>@(s.FirstViewedAt?.ToString("dd MMM, hh:mm tt") ?? "-")</div>
+                                <div class="text-muted">@(s.VerifiedAt.HasValue ? "OTP " + s.VerifiedAt.Value.ToString("dd MMM, hh:mm tt") : "")</div>
+                            </td>
+                            <td style="font-size:.82rem;max-width:320px;">
+                                @if (s.IsSigned)
+                                {
+                                    <div class="fw-semibold">@s.SignerName</div>
+                                    <div class="text-muted" style="font-size:.75rem;">@s.SignerDesignation@(string.IsNullOrWhiteSpace(s.SignerDesignation) ? "" : " · ")@s.SignedAt?.ToString("dd MMM yyyy, hh:mm tt")</div>
+                                }
+                                else if (s.IsRevisionRequested)
+                                {
+                                    <div class="text-muted" style="font-size:.75rem;">Changes requested by @s.RevisionRequestedBy · @s.RevisionRequestedAt?.ToString("dd MMM, hh:mm tt")</div>
+                                    <details class="mt-1">
+                                        <summary class="small" style="cursor:pointer;">View comments</summary>
+                                        <div class="small mt-1 p-2 rounded" style="white-space:pre-wrap;background:#fffbeb;">@s.RevisionComments</div>
+                                    </details>
+                                }
+                                else { <span class="text-muted">-</span> }
+                            </td>
+                            <td style="font-size:.82rem;">
+                                @if (s.QuotationId.HasValue)
+                                {
+                                    <a asp-controller="Quotation" asp-action="Details" asp-route-id="@s.QuotationId" class="text-decoration-none">@s.QuotationNo</a>
+                                }
+                                else { <span class="text-muted">-</span> }
+                            </td>
+                            <td class="pe-3">
+                                <div class="d-flex gap-1">
+                                    @if (s.IsSigned)
+                                    {
+                                        <a asp-action="SignedCopy" asp-route-shareId="@s.Id" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" style="border-radius:7px;" title="View signed agreement" aria-label="View signed agreement">
+                                            <i class="bi bi-patch-check"></i>
+                                        </a>
+                                        @if (!string.IsNullOrWhiteSpace(s.SignedPdfFile))
+                                        {
+                                            <a asp-action="SignedPdf" asp-route-shareId="@s.Id" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Download signed PDF" aria-label="Download signed PDF">
+                                                <i class="bi bi-file-earmark-pdf"></i>
+                                            </a>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <a asp-action="SignedCopy" asp-route-shareId="@s.Id" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="View version @s.VersionNo as sent" aria-label="View version @s.VersionNo as sent">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                    }
+                                    @if (s.IsOpen)
+                                    {
+                                        <form asp-action="CancelLink" method="post" asp-permission="ClientScopeOfWork:Edit"
+                                              data-swal-confirm="true" data-swal-title="Cancel this link?"
+                                              data-swal-text="The client will no longer be able to open or sign it." data-swal-confirm-button="Yes, cancel link">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="shareId" value="@s.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Cancel link" aria-label="Cancel link"><i class="bi bi-x-circle"></i></button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<partial name="_SendToClientModal" />

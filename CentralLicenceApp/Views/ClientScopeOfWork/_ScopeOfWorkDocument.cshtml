@@ -1,0 +1,118 @@
+@model CentralLicenceApp.Models.ScopeOfWorkDocumentModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@*
+    Body of the Scope of Work document: title, client/dates, agreement text, provider signatories
+    and (when signed) the client's acceptance. Used by the A4 print page, the signed PDF and the
+    client portal, so everyone sees the same document. Styles: _ScopeOfWorkDocumentStyles.
+*@
+@{
+    var sow   = Model.Sow;
+    var share = Model.Share;
+    var sigs  = sow.Signatories;
+    string[] sigPos = sigs.Count == 1 ? new[] { "right" } : sigs.Count == 2 ? new[] { "left", "right" } : new[] { "left", "center", "right" };
+    string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "—";
+    var docDate = share?.SentAt ?? sow.UpdatedAt ?? sow.CreatedAt;
+}
+<div class="sow-doc">
+    <div class="doc-title">Scope of Work Agreement</div>
+    <div class="doc-sub">@Model.Title</div>
+
+    <table class="info">
+        <tr>
+            <td class="k">Client</td>
+            <td class="v" colspan="3">
+                <strong>@sow.PartyName</strong>
+                @if (!string.IsNullOrWhiteSpace(sow.PartyAddress)) { <div>@sow.PartyAddress</div> }
+                @if (!string.IsNullOrWhiteSpace(sow.PartyContactPerson) || !string.IsNullOrWhiteSpace(sow.PartyMobile))
+                {
+                    <div>Contact: @sow.PartyContactPerson@(string.IsNullOrWhiteSpace(sow.PartyMobile) ? "" : " | " + sow.PartyMobile)</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(sow.PartyGSTINNo)) { <div>GSTIN: @sow.PartyGSTINNo</div> }
+            </td>
+        </tr>
+        <tr>
+            <td class="k">Proposed Implementation Start</td>
+            <td class="v">@D(Model.StartDate)</td>
+            <td class="k">Proposed Implementation End</td>
+            <td class="v">@D(Model.EndDate)</td>
+        </tr>
+        <tr>
+            <td class="k">Proposed Go-Live</td>
+            <td class="v">@D(Model.GoLiveDate)</td>
+            <td class="k">Date</td>
+            <td class="v">@docDate.ToString("dd MMM yyyy")</td>
+        </tr>
+        @if (!string.IsNullOrWhiteSpace(share?.QuotationNo))
+        {
+            <tr>
+                <td class="k">Quotation Ref.</td>
+                <td class="v" colspan="3">@share!.QuotationNo</td>
+            </tr>
+        }
+    </table>
+
+    @* ForPrint: non-breaking spaces → spaces and fixed widths removed, so pasted text wraps inside the page. *@
+    <div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(Model.Content))</div>
+
+    <div class="sig-section">
+        @if (sigs.Any())
+        {
+            <div class="sig-caption">For the Service Provider</div>
+            <div class="sig-row @(sigs.Count == 1 ? "one" : "")">
+                @for (var i = 0; i < sigs.Count; i++)
+                {
+                    var sig = sigs[i];
+                    var sigName = string.IsNullOrWhiteSpace(sig.FullName) ? sig.Username : sig.FullName;
+                    <div class="sig-block @sigPos[Math.Min(i, sigPos.Length - 1)]">
+                        @* Hide the image when the file is missing on this server; the line leaves room to sign by hand. *@
+                        @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sig.DigitalSignaturePath))
+                        {
+                            <img class="sig-img" src="@Url.Content(sig.DigitalSignaturePath)" alt="Signature of @sigName" />
+                        }
+                        else
+                        {
+                            <div class="sig-space"></div>
+                        }
+                        <div class="sig-line"></div>
+                        <div class="sig-name">@sigName</div>
+                        <div class="sig-label">Authorised Signatory</div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (Model.IsSigned)
+        {
+            <div class="accept">
+                <div class="accept-title">Client Acceptance</div>
+                <p class="accept-text">
+                    I, <strong>@share!.SignerName</strong>@(string.IsNullOrWhiteSpace(share.SignerDesignation) ? "" : ", " + share.SignerDesignation),
+                    on behalf of <strong>@sow.PartyName</strong>, have read and agree to this Scope of Work.
+                </p>
+                <div class="accept-grid">
+                    <div class="accept-sign">
+                        @if (!string.IsNullOrEmpty(Model.ClientSignatureDataUri))
+                        {
+                            <img class="client-sig" src="@Model.ClientSignatureDataUri" alt="Signature of @share.SignerName" />
+                        }
+                        else
+                        {
+                            <div class="sig-space"></div>
+                        }
+                        <div class="sig-line"></div>
+                        <div class="sig-name">@share.SignerName</div>
+                        <div class="sig-label">@(string.IsNullOrWhiteSpace(share.SignerDesignation) ? "Client" : share.SignerDesignation) · @sow.PartyName</div>
+                    </div>
+                    <table class="audit">
+                        <tr><td>Signed on</td><td>@share.SignedAt?.ToString("dd MMM yyyy, hh:mm:ss tt")</td></tr>
+                        <tr><td>Signature</td><td>@(share.SignatureMethod == "Typed" ? "Typed name (chosen style)" : "Uploaded image")</td></tr>
+                        <tr><td>Verified by OTP</td><td>@share.VerifiedAt?.ToString("dd MMM yyyy, hh:mm tt")</td></tr>
+                        <tr><td>IP address</td><td>@share.SignerIp</td></tr>
+                        <tr><td>Document ID</td><td class="mono">SOW-@share.ScopeOfWorkId-@share.Id</td></tr>
+                        <tr><td>Fingerprint</td><td class="mono">@share.ContentHash</td></tr>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+</div>

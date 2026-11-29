@@ -1,0 +1,112 @@
+@model CentralLicenceApp.Models.ScopeOfWorkDocumentModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@{
+    Layout = null;
+    var sow = Model.Sow;
+    // Only draw images whose file exists on this server (database is shared, uploads are not).
+    var hasHead   = CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sow.HeaderImagePath);
+    var hasFooter = CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sow.FooterImagePath);
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>@Model.Title – @sow.PartyName@(Model.IsSigned ? " (Signed)" : "")</title>
+    <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocumentStyles.cshtml" />
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Segoe UI',Arial,sans-serif;font-size:11.5px;color:#1a1a2e;background:#fff;}
+        .page{width:210mm;min-height:297mm;margin:0 auto;background:#fff;display:flex;flex-direction:column;position:relative;}
+
+        /* Repeating frame: thead = header image, tfoot = room for the footer, on every printed page */
+        /* table-layout:fixed: wide pasted content can never stretch the page beyond A4 */
+        .frame{width:100%;border-collapse:collapse;flex:1;table-layout:fixed;}
+        .frame > thead > tr > td, .frame > tfoot > tr > td, .frame > tbody > tr > td{padding:0;border:none;vertical-align:top;}
+        .head-img{display:block;width:100%;max-height:42mm;object-fit:contain;}
+        .head-gap{height:6mm;}
+        .head-none{height:14mm;}
+        .content{padding:0 18mm;width:100%;max-width:210mm;overflow-wrap:break-word;}
+        .sow-doc .sig-row p, .sow-doc p{margin:0 0 4px;}
+
+        .foot{width:100%;}
+        .foot-img{display:block;width:100%;max-height:24mm;object-fit:contain;}
+
+        @@media screen{
+            body{background:#d0d0d0;}
+            .page{margin:20px auto;box-shadow:0 4px 24px rgba(0,0,0,.18);border:1px solid #bbb;}
+            .foot-space{height:0;}
+            .foot{margin-top:auto;}
+        }
+        @@media print{
+            @@page{size:A4;margin:0;}
+            html,body{width:210mm;}
+            body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+            .no-print{display:none!important;}
+            .page{min-height:0;display:block;}
+            .foot-space{height:@(hasFooter ? "30mm" : "14mm");}
+            .foot{position:fixed;left:0;right:0;bottom:0;}
+        }
+    </style>
+</head>
+<body>
+
+@if (!Model.HideToolbar)
+{
+    <div class="no-print" style="padding:10px 20px;background:#1e293b;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button type="button" onclick="window.print()" style="background:#6366f1;color:#fff;border:none;padding:7px 22px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">
+            &#128438; Print / Save as PDF
+        </button>
+        @if (Model.IsSigned && !string.IsNullOrWhiteSpace(Model.Share!.SignedPdfFile))
+        {
+            <a href="@Url.Action("SignedPdf", "ClientScopeOfWork", new { shareId = Model.Share.Id })" style="color:#fff;font-size:12px;text-decoration:none;background:#16a34a;padding:7px 14px;border-radius:8px;">Download signed PDF</a>
+        }
+        @if (!Model.IsSigned)
+        {
+            <a href="@Url.Action("Edit", "ClientScopeOfWork", new { id = sow.Id })" style="color:#e2e8f0;font-size:12px;text-decoration:none;border:1px solid #475569;padding:6px 14px;border-radius:8px;">Edit</a>
+        }
+        <a href="@(Model.BackUrl ?? Url.Action("Index", "ClientScopeOfWork"))" style="color:#e2e8f0;font-size:12px;text-decoration:none;border:1px solid #475569;padding:6px 14px;border-radius:8px;">Back</a>
+        <span style="color:#94a3b8;font-size:12px;margin-left:auto;">
+            @Model.Title · A4 print preview@(Model.IsSigned ? $" · SIGNED by {Model.Share!.SignerName} on {Model.Share.SignedAt:dd MMM yyyy}" : "")@(sow.IsActive ? "" : " · INACTIVE")
+        </span>
+    </div>
+}
+
+<div class="page">
+    <table class="frame">
+        <thead>
+            <tr><td>
+                @if (hasHead)
+                {
+                    <img class="head-img" src="@Url.Content(sow.HeaderImagePath!)" alt="Header" />
+                    <div class="head-gap"></div>
+                }
+                else
+                {
+                    <div class="head-none"></div>
+                }
+            </td></tr>
+        </thead>
+        <tfoot>
+            <tr><td><div class="foot-space"></div></td></tr>
+        </tfoot>
+        <tbody>
+            <tr><td>
+                <div class="content">
+                    <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocument.cshtml" model="Model" />
+                </div>
+            </td></tr>
+        </tbody>
+    </table>
+
+    @if (hasFooter)
+    {
+        <div class="foot"><img class="foot-img" src="@Url.Content(sow.FooterImagePath!)" alt="Footer" /></div>
+    }
+</div>
+
+@if (Model.AutoPrint)
+{
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+}
+</body>
+</html>

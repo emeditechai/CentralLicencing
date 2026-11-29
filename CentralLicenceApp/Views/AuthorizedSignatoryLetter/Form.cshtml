@@ -1,0 +1,317 @@
+@model CentralLicenceApp.Models.ViewModels.AuthorizedSignatoryLetterFormViewModel
+@using CentralLicenceApp.Models
+@{
+    var isNew = Model.IsNew;
+    ViewData["Title"] = isNew ? "New Authorized Signatory Letter" : "Edit Authorized Signatory Letter";
+    var action = isNew ? "Create" : "Edit";
+    var signatoryUsers = ViewBag.SignatoryUsers as List<UserMaster> ?? new();
+    var max = AuthorizedSignatoryLetter.MaxSignatories;
+    // Selected users in saved order, for the initial chips/hidden inputs.
+    var selectedJson = System.Text.Json.JsonSerializer.Serialize(Model.SignatoryUserIds.Where(id => signatoryUsers.Any(u => u.Id == id)));
+}
+
+<div class="d-flex align-items-center gap-3 mb-4">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@ViewData["Title"]</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(isNew ? "Create a reusable authorized signatory letter" : "Update letter content, images and signatories")</p>
+    </div>
+    @if (!isNew)
+    {
+        <a asp-action="Print" asp-route-id="@Model.Id" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary ms-auto" style="border-radius:8px;" title="Print preview (saved version)">
+            <i class="bi bi-file-earmark-richtext me-1"></i> Print Preview
+        </a>
+    }
+</div>
+
+<form asp-action="@action" asp-route-id="@(isNew ? null : Model.Id)" asp-permission="AuthorizedSignatoryLetter:@action" method="post" enctype="multipart/form-data" id="letterForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="LetterContent" id="contentHidden" />
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.83rem;max-width:900px;"></div>
+    }
+
+    <div class="row g-4" style="max-width:900px;">
+        <!-- Name + content -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <div class="mb-4">
+                    <label asp-for="LetterName" class="form-label fw-semibold" style="font-size:.82rem;">Name <span class="text-danger">*</span></label>
+                    <input asp-for="LetterName" class="form-control" style="border-radius:10px;" maxlength="200" placeholder="e.g. Bank Process Authorization" />
+                    <span asp-validation-for="LetterName" class="text-danger small"></span>
+                </div>
+
+                <label class="form-label fw-semibold" style="font-size:.82rem;">Letter Content <span class="text-danger">*</span></label>
+                <div id="quillToolbar" style="border-radius:10px 10px 0 0;border:1px solid #dee2e6;">
+                    <span class="ql-formats">
+                        <select class="ql-header">
+                            <option selected></option>
+                            <option value="1">Heading 1</option>
+                            <option value="2">Heading 2</option>
+                            <option value="3">Heading 3</option>
+                        </select>
+                        <select class="ql-size">
+                            <option value="small"></option>
+                            <option selected></option>
+                            <option value="large"></option>
+                            <option value="huge"></option>
+                        </select>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-bold"></button>
+                        <button class="ql-italic"></button>
+                        <button class="ql-underline"></button>
+                        <button class="ql-strike"></button>
+                    </span>
+                    <span class="ql-formats">
+                        <select class="ql-color"></select>
+                        <select class="ql-background"></select>
+                    </span>
+                    <span class="ql-formats">
+                        <select class="ql-align"></select>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-list" value="ordered"></button>
+                        <button class="ql-list" value="bullet"></button>
+                        <button class="ql-indent" value="-1"></button>
+                        <button class="ql-indent" value="+1"></button>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-link"></button>
+                        <button class="ql-image" title="Insert picture"></button>
+                        <button class="ql-blockquote"></button>
+                        <button class="ql-clean"></button>
+                    </span>
+                </div>
+                <div id="quillEditor" style="border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;min-height:360px;font-size:.9rem;">@Html.Raw(Model.LetterContent)</div>
+                <div id="imgUploadStatus" class="small mt-1" style="min-height:1.2em;"></div>
+                <span asp-validation-for="LetterContent" class="text-danger small"></span>
+
+                <div class="form-check mt-3">
+                    <input asp-for="IsActive" class="form-check-input" type="checkbox" />
+                    <label asp-for="IsActive" class="form-check-label fw-semibold" style="font-size:.85rem;"></label>
+                </div>
+            </div></div>
+        </div>
+
+        <!-- Letter head / footer images -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <div class="fw-semibold mb-1" style="font-size:.9rem;color:#1e293b;"><i class="bi bi-images me-1"></i>Letter Head &amp; Footer</div>
+                <p class="text-muted mb-3" style="font-size:.78rem;">Printed on every A4 page: letter head at the top, footer at the bottom. Use a full-width image (about 2480 px wide). PNG, JPG, GIF or WEBP, up to 5 MB.</p>
+                <div class="row g-4">
+                    @foreach (var slot in new[]
+                    {
+                        (Key: "LetterHead", Label: "Letter Head", Path: Model.LetterHeadPath),
+                        (Key: "Footer",     Label: "Footer",      Path: Model.FooterPath)
+                    })
+                    {
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size:.82rem;" for="@(slot.Key)File">@slot.Label</label>
+                            <div class="img-slot mb-2" id="@(slot.Key)Preview">
+                                @if (!string.IsNullOrWhiteSpace(slot.Path))
+                                {
+                                    <img src="@Url.Content(slot.Path)" alt="@slot.Label" />
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">No image</span>
+                                }
+                            </div>
+                            <input type="file" name="@(slot.Key)File" id="@(slot.Key)File" class="form-control form-control-sm img-input" data-preview="@(slot.Key)Preview"
+                                   accept="image/png,image/jpeg,image/gif,image/webp" style="border-radius:8px;" />
+                            <span class="text-danger small" data-valmsg-for="@(slot.Key)File" data-valmsg-replace="true"></span>
+                            @if (!string.IsNullOrWhiteSpace(slot.Path))
+                            {
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="Remove@(slot.Key)" value="true" id="Remove@(slot.Key)" />
+                                    <label class="form-check-label small" for="Remove@(slot.Key)">Remove current @slot.Label.ToLower()</label>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div></div>
+        </div>
+
+        <!-- Signatories -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <label class="form-label fw-semibold" style="font-size:.82rem;">Authorised Signatory <span style="color:#9ca3af;font-size:.75rem;">(max @max — core members with digital signature)</span></label>
+                @if (!signatoryUsers.Any())
+                {
+                    <div class="text-muted" style="font-size:.82rem;"><i class="bi bi-info-circle me-1"></i>No core members with a digital signature found. Upload signatures via User Master.</div>
+                }
+                else
+                {
+                    <div id="signatoryDropdown" class="position-relative">
+                        <button type="button" class="form-control text-start d-flex justify-content-between align-items-center" style="border-radius:10px;background:#fff;" id="signatoryBtn" aria-haspopup="true" aria-expanded="false">
+                            <span id="signatoryLabel">-- Select Signatories --</span>
+                            <i class="bi bi-chevron-down" style="font-size:.75rem;"></i>
+                        </button>
+                        <div id="signatoryMenu" class="dropdown-menu w-100 p-2" style="display:none;max-height:240px;overflow-y:auto;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);">
+                            @foreach (var u in signatoryUsers)
+                            {
+                                var displayName = string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName;
+                                <label class="dropdown-item d-flex align-items-center gap-2 py-2" style="cursor:pointer;border-radius:6px;">
+                                    <input type="checkbox" value="@u.Id" data-name="@displayName" class="sig-check form-check-input" style="margin:0;" />
+                                    <span style="font-size:.88rem;">@displayName</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                    <div id="signatoryHidden"></div>
+                    <div id="signatoryChips" class="d-flex flex-wrap gap-1 mt-2"></div>
+                    <div class="text-muted mt-1" style="font-size:.78rem;">Select up to @max. The order you select them is the order they print, left → right.</div>
+                }
+                <span class="text-danger small" data-valmsg-for="SignatoryUserIds" data-valmsg-replace="true"></span>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-4">
+        <button type="submit" class="btn text-white px-4" style="background:#180a3c;border:none;border-radius:10px;">
+            <i class="bi bi-check2-circle me-1"></i> @(isNew ? "Save Letter" : "Save Changes")
+        </button>
+        <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;">Cancel</a>
+    </div>
+</form>
+
+@section HeadExtra {
+    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+    <style>
+        .img-slot{border:1px dashed #cbd5e1;border-radius:10px;min-height:70px;display:flex;align-items:center;justify-content:center;padding:6px;background:#f8fafc;}
+        .img-slot img{max-width:100%;max-height:110px;object-fit:contain;}
+        #quillEditor .ql-editor img{max-width:100%;height:auto;}
+    </style>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <script>
+    (function () {
+        const MAX_SIGNATORIES = @max;
+        const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+        const token = document.querySelector('#letterForm input[name="__RequestVerificationToken"]').value;
+        const status = document.getElementById('imgUploadStatus');
+
+        // ── Rich text: pictures are uploaded to the server, not embedded as base64 ──
+        const quill = new Quill('#quillEditor', {
+            theme: 'snow',
+            modules: { toolbar: { container: '#quillToolbar', handlers: { image: pickImage } } },
+            placeholder: 'Write the authorized signatory letter…'
+        });
+
+        function pickImage() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/png,image/jpeg,image/gif,image/webp';
+            input.onchange = () => input.files[0] && uploadImage(input.files[0]);
+            input.click();
+        }
+
+        async function uploadImage(file) {
+            if (file.size > MAX_IMAGE_BYTES) { setStatus('Image must be 5 MB or smaller.', true); return; }
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('__RequestVerificationToken', token);
+            setStatus('Uploading picture…', false);
+            try {
+                const res = await fetch('@Url.Action("UploadImage")', { method: 'POST', body: fd, credentials: 'same-origin' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.url) { setStatus(data.error || 'Picture upload failed.', true); return; }
+                const range = quill.getSelection(true);
+                quill.insertEmbed(range ? range.index : quill.getLength(), 'image', data.url, 'user');
+                setStatus('', false);
+            } catch {
+                setStatus('Picture upload failed. Check your connection and try again.', true);
+            }
+        }
+
+        function setStatus(text, isError) {
+            status.textContent = text;
+            status.className = 'small mt-1 ' + (isError ? 'text-danger' : 'text-muted');
+        }
+
+        document.getElementById('letterForm').addEventListener('submit', function () {
+            const hasImage = !!quill.root.querySelector('img');
+            // Empty editor → empty value, so the server-side "required" check fires.
+            document.getElementById('contentHidden').value =
+                (quill.getText().trim().length === 0 && !hasImage) ? '' : quill.getSemanticHTML();
+        });
+
+        // ── Letter head / footer preview ──
+        document.querySelectorAll('.img-input').forEach(function (input) {
+            input.addEventListener('change', function () {
+                const box = document.getElementById(input.dataset.preview);
+                const file = input.files[0];
+                if (!file) return;
+                if (file.size > MAX_IMAGE_BYTES) { alert('Image must be 5 MB or smaller.'); input.value = ''; return; }
+                box.innerHTML = '';
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.alt = 'Preview';
+                box.appendChild(img);
+            });
+        });
+
+        // ── Signatories: keep selection order (= print order, left → right) ──
+        const menu = document.getElementById('signatoryMenu');
+        const btn  = document.getElementById('signatoryBtn');
+        if (!menu) return;
+        let selected = @Html.Raw(selectedJson);
+
+        btn.addEventListener('click', function () {
+            const open = menu.style.display === 'none';
+            menu.style.display = open ? 'block' : 'none';
+            btn.setAttribute('aria-expanded', open);
+        });
+        document.addEventListener('click', function (e) {
+            if (!btn.contains(e.target) && !menu.contains(e.target)) { menu.style.display = 'none'; btn.setAttribute('aria-expanded', 'false'); }
+        });
+
+        const checks = Array.from(document.querySelectorAll('.sig-check'));
+        checks.forEach(function (cb) {
+            cb.checked = selected.includes(+cb.value);
+            cb.addEventListener('change', function () {
+                const id = +cb.value;
+                if (cb.checked && !selected.includes(id)) selected.push(id);
+                if (!cb.checked) selected = selected.filter(x => x !== id);
+                render();
+            });
+        });
+
+        function nameOf(id) { const cb = checks.find(c => +c.value === id); return cb ? cb.dataset.name : ''; }
+
+        function render() {
+            checks.forEach(function (cb) {
+                cb.disabled = !cb.checked && selected.length >= MAX_SIGNATORIES;
+                cb.closest('label').style.opacity = cb.disabled ? '0.45' : '1';
+            });
+            document.getElementById('signatoryLabel').textContent =
+                selected.length === 0 ? '-- Select Signatories --' : selected.map(nameOf).join(', ');
+
+            const hidden = document.getElementById('signatoryHidden');
+            hidden.innerHTML = '';
+            const chips = document.getElementById('signatoryChips');
+            chips.innerHTML = '';
+            selected.forEach(function (id, i) {
+                const h = document.createElement('input');
+                h.type = 'hidden'; h.name = 'SignatoryUserIds'; h.value = id;
+                hidden.appendChild(h);
+
+                const chip = document.createElement('span');
+                chip.className = 'badge rounded-pill';
+                chip.style.cssText = 'background:#ede9fe;color:#6d28d9;font-size:.78rem;padding:4px 10px;';
+                chip.textContent = (i + 1) + ': ' + nameOf(id);
+                chips.appendChild(chip);
+            });
+        }
+        render();
+    })();
+    </script>
+}

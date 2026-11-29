@@ -1,0 +1,142 @@
+@model CentralLicenceApp.Models.AuthorizedSignatoryLetter
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@{
+    Layout = null;
+    var autoPrint = ViewBag.AutoPrint is bool b && b;
+    var hasHead   = !string.IsNullOrWhiteSpace(Model.LetterHeadPath);
+    var hasFooter = !string.IsNullOrWhiteSpace(Model.FooterPath);
+    var sigs      = Model.Signatories;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>@Model.LetterName</title>
+    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Segoe UI',Arial,sans-serif;font-size:11.5px;color:#1a1a2e;background:#fff;}
+        .page{width:210mm;min-height:297mm;margin:0 auto;background:#fff;display:flex;flex-direction:column;position:relative;}
+
+        /* Repeating frame: thead = letter head, tfoot = room for the footer, on every printed page */
+        .frame{width:100%;border-collapse:collapse;flex:1;}
+        .frame > thead > tr > td, .frame > tfoot > tr > td, .frame > tbody > tr > td{padding:0;border:none;vertical-align:top;}
+        .head-img{display:block;width:100%;max-height:42mm;object-fit:contain;}
+        .head-gap{height:6mm;}
+        .head-none{height:14mm;}
+        .content{padding:0 16mm;}
+
+        /* Quill output */
+        .letter.ql-editor{padding:0;height:auto;overflow:visible;font-size:11.5px;line-height:1.6;white-space:normal;}
+        .letter.ql-editor img{max-width:100%;height:auto;}
+        .letter.ql-editor p{margin:0 0 4px;}
+        .letter.ql-editor h1{font-size:18px;margin:6px 0;}
+        .letter.ql-editor h2{font-size:15px;margin:6px 0;}
+        .letter.ql-editor h3{font-size:13px;margin:6px 0;}
+        .letter.ql-editor li{page-break-inside:avoid;break-inside:avoid;}
+
+        /* Signatures – after the letter, never split across pages */
+        .sig-row{display:flex;gap:10mm;margin-top:14mm;page-break-inside:avoid;break-inside:avoid;}
+        .sig-row.one{justify-content:flex-end;}
+        .sig-row.many{justify-content:space-between;}
+        .sig-block{flex:0 1 42mm;text-align:center;}
+        .sig-img{display:block;max-height:16mm;max-width:100%;object-fit:contain;margin:0 auto 2px;}
+        .sig-space{height:16mm;}
+        .sig-line{border-top:1px dashed #94a3b8;margin-top:2px;padding-top:3px;}
+        .sig-name{font-weight:700;font-size:11px;color:#1e293b;}
+        .sig-label{font-size:9.5px;color:#64748b;}
+
+        .foot{width:100%;}
+        .foot-img{display:block;width:100%;max-height:24mm;object-fit:contain;}
+
+        @@media screen{
+            body{background:#d0d0d0;}
+            .page{margin:20px auto;box-shadow:0 4px 24px rgba(0,0,0,.18);border:1px solid #bbb;}
+            .foot-space{height:0;}
+            .foot{margin-top:auto;}
+        }
+        @@media print{
+            @@page{size:A4;margin:0;}
+            html,body{width:210mm;}
+            body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+            .no-print{display:none!important;}
+            .page{min-height:0;display:block;}
+            .foot-space{height:@(hasFooter ? "30mm" : "14mm");}
+            .foot{position:fixed;left:0;right:0;bottom:0;}
+        }
+    </style>
+</head>
+<body>
+
+<div class="no-print" style="padding:10px 20px;background:#1e293b;display:flex;gap:10px;align-items:center;">
+    <button type="button" onclick="window.print()" style="background:#6366f1;color:#fff;border:none;padding:7px 22px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;">
+        &#128438; Print / Save as PDF
+    </button>
+    <a href="@Url.Action("Edit", new { id = Model.Id })" style="color:#e2e8f0;font-size:12px;text-decoration:none;border:1px solid #475569;padding:6px 14px;border-radius:8px;">Edit</a>
+    <a href="@Url.Action("Index")" style="color:#e2e8f0;font-size:12px;text-decoration:none;border:1px solid #475569;padding:6px 14px;border-radius:8px;">Back to list</a>
+    <span style="color:#94a3b8;font-size:12px;margin-left:auto;">@Model.LetterName · A4 print preview@(Model.IsActive ? "" : " · INACTIVE")</span>
+</div>
+
+<div class="page">
+    <table class="frame">
+        <thead>
+            <tr><td>
+                @if (hasHead)
+                {
+                    <img class="head-img" src="@Url.Content(Model.LetterHeadPath!)" alt="Letter head" />
+                    <div class="head-gap"></div>
+                }
+                else
+                {
+                    <div class="head-none"></div>
+                }
+            </td></tr>
+        </thead>
+        <tfoot>
+            <tr><td><div class="foot-space"></div></td></tr>
+        </tfoot>
+        <tbody>
+            <tr><td>
+                <div class="content">
+                    <div class="ql-snow"><div class="letter ql-editor">@Html.Raw(Model.LetterContent)</div></div>
+
+                    @if (sigs.Any())
+                    {
+                        <div class="sig-row @(sigs.Count == 1 ? "one" : "many")">
+                            @foreach (var sig in sigs)
+                            {
+                                var sigName = string.IsNullOrWhiteSpace(sig.FullName) ? sig.Username : sig.FullName;
+                                <div class="sig-block">
+                                    @* Hide the image when the file is missing on this server; the line leaves room to sign by hand. *@
+                @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, sig.DigitalSignaturePath))
+                                    {
+                                        <img class="sig-img" src="@Url.Content(sig.DigitalSignaturePath)" alt="Signature of @sigName" />
+                                    }
+                                    else
+                                    {
+                                        <div class="sig-space"></div>
+                                    }
+                                    <div class="sig-line"></div>
+                                    <div class="sig-name">@sigName</div>
+                                    <div class="sig-label">Authorised Signatory</div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </td></tr>
+        </tbody>
+    </table>
+
+    @if (hasFooter)
+    {
+        <div class="foot"><img class="foot-img" src="@Url.Content(Model.FooterPath!)" alt="Footer" /></div>
+    }
+</div>
+
+@if (autoPrint)
+{
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });</script>
+}
+</body>
+</html>

@@ -70,6 +70,13 @@ namespace CentralLicenceApp.Repositories
                         new { Id = id })).ToList();
                 }
 
+                if (q.ScopeOfWorkId.HasValue)
+                {
+                    q.ScopeOfWorkName = await conn.ExecuteScalarAsync<string?>(
+                        "SELECT AgreementName FROM ClientScopeOfWork WHERE Id = @Id",
+                        new { Id = q.ScopeOfWorkId.Value });
+                }
+
                 // Populate TermsAndConditions from master template
                 if (q.TermsConditionTemplateId.HasValue)
                 {
@@ -115,11 +122,11 @@ namespace CentralLicenceApp.Repositories
             var quotationId = await conn.ExecuteScalarAsync<int>(@"
                 INSERT INTO Quotation
                     (QuotationNo, QuotationDate, ValidUntilDate, PartyId, PartyName, PartyAddress, PartyGSTINNo, PartyPANNo,
-                     PartyContactPerson, PartyMobile, Notes, TermsConditionTemplateId,
+                     PartyContactPerson, PartyMobile, Notes, TermsConditionTemplateId, ScopeOfWorkId,
                      SubTotal, TotalCgst, TotalSgst, TotalIgst, EnableRoundOff, RoundOff, TotalAmount, Status, CreatedBy, CreatedAt, FinancialYearId)
                 VALUES
                     (@QuotationNo, @QuotationDate, @ValidUntilDate, @PartyId, @PartyName, @PartyAddress, @PartyGSTINNo, @PartyPANNo,
-                     @PartyContactPerson, @PartyMobile, @Notes, @TermsConditionTemplateId,
+                     @PartyContactPerson, @PartyMobile, @Notes, @TermsConditionTemplateId, @ScopeOfWorkId,
                      @SubTotal, @TotalCgst, @TotalSgst, @TotalIgst, @EnableRoundOff, @RoundOff, @TotalAmount, @Status, @CreatedBy, @CreatedAt, @FinancialYearId);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);",
                 quotation, tx);
@@ -170,6 +177,7 @@ namespace CentralLicenceApp.Repositories
                     PartyMobile        = @PartyMobile,
                     Notes              = @Notes,
                     TermsConditionTemplateId = @TermsConditionTemplateId,
+                    ScopeOfWorkId      = @ScopeOfWorkId,
                     SubTotal           = @SubTotal,
                     TotalCgst          = @TotalCgst,
                     TotalSgst          = @TotalSgst,
@@ -239,6 +247,14 @@ namespace CentralLicenceApp.Repositories
                 "DELETE FROM Quotation WHERE Id = @Id AND Status != 'Converted'", new { Id = id }, tx);
             tx.Commit();
             return rows > 0;
+        }
+
+        public async Task<bool> UpdateScopeOfWorkAsync(int id, int? scopeOfWorkId)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteAsync(
+                "UPDATE Quotation SET ScopeOfWorkId = @scopeOfWorkId WHERE Id = @id",
+                new { id, scopeOfWorkId }) > 0;
         }
     }
 }

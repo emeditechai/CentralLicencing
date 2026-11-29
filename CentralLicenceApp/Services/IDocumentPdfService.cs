@@ -16,5 +16,8 @@ namespace CentralLicenceApp.Services
         /// returns the raw bytes (for email attachment).
         /// </summary>
         Task<(byte[] Bytes, string SavedPath)> GenerateQuotationPdfAsync(Quotation quotation);
+
+        /// <summary>Renders the ClientScopeOfWork/Print view (A4) to PDF bytes. Must run inside a request.</summary>
+        Task<byte[]> RenderScopeOfWorkPdfAsync(ScopeOfWorkDocumentModel model);
     }
 }

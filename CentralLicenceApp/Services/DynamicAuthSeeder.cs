@@ -94,6 +94,7 @@ namespace CentralLicenceApp.Services
                     new MenuDef("Email Logs",        "Link", "EmailLog",      "Index", "bi bi-journal-text",      ViewExport, R_Admin),
                     new MenuDef("WhatsApp Config",   "Link", "WhatsAppConfig", "Index", "bi bi-whatsapp",         new[]{"View","Edit"}, R_Admin),
                     new MenuDef("App File Upload",   "Link", "AppUpload",     "Index", "bi bi-cloud-upload",      CrudPerms, R_Admin),
+                    new MenuDef("Authorized Signatory Letter Master", "Link", "AuthorizedSignatoryLetter", "Index", "bi bi-file-earmark-person", new[]{"View","Create","Edit","Delete","Print"}, R_Admin),
                     // ── New: Security group ──
                     new MenuDef("Security", "Collapsible", null, null, "bi bi-shield-lock", ViewOnly, R_Admin,
                         Children: new[]
@@ -133,6 +134,7 @@ namespace CentralLicenceApp.Services
                             new MenuDef("Payment Modes",        "Link", "PaymentMode",            "Index", "bi bi-credit-card-2-front", CrudPerms, R_Admin),
                             new MenuDef("Terms & Conditions",   "Link", "TermsConditionTemplate", "Index", "bi bi-file-text",      CrudPerms, R_Admin),
                         }),
+                    new MenuDef("Client Scope of Work Agreement", "Link", "ClientScopeOfWork", "Index", "bi bi-file-earmark-ruled", new[]{"View","Create","Edit","Delete","Print"}, R_AllNonClient),
                     new MenuDef("Task Payout", "Collapsible", null, null, "bi bi-gear", ViewOnly, R_AdminFinance,
                         Children: new[]
                         {

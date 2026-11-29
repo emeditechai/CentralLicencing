@@ -52,6 +52,16 @@ namespace CentralLicenceApp.Services
             return (pdfBytes, savedPath);
         }
 
+        public async Task<byte[]> RenderScopeOfWorkPdfAsync(ScopeOfWorkDocumentModel model)
+        {
+            model.HideToolbar = true;
+            model.AutoPrint = false;
+            var html = await _viewRenderer.RenderToStringAsync("ClientScopeOfWork/Print", model);
+            html = RemovePrintToolbar(html);
+            html = InlineLocalImages(html);
+            return await RenderHtmlToPdfAsync(html);
+        }
+
         private async Task<byte[]> RenderHtmlToPdfAsync(string html)
         {
             // Reuse the shared browser — no cold-start on each call.

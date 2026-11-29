@@ -81,6 +81,11 @@ namespace CentralLicenceApp.Repositories
             if (invoiceCount > 0)
                 return (false, $"This party cannot be deleted because it is linked to {invoiceCount} invoice(s).");
 
+            var sowCount = await conn.ExecuteScalarAsync<int>(
+                "IF OBJECT_ID('dbo.ClientScopeOfWork') IS NULL SELECT 0 ELSE SELECT COUNT(1) FROM ClientScopeOfWork WHERE PartyId = @Id", new { Id = id });
+            if (sowCount > 0)
+                return (false, $"This party cannot be deleted because it is linked to {sowCount} scope of work agreement(s).");
+
             return (true, null);
         }
 

@@ -1,0 +1,69 @@
+@model CentralLicenceApp.Controllers.PortalGateModel
+@{
+    ViewData["Title"] = Model.Title;
+    var error = TempData["PortalError"] as string;
+    var info = TempData["PortalInfo"] as string;
+    var showCode = Model.OtpRequested;
+    var destinations = string.Join(" and ", new[] { Model.MaskedEmail, string.IsNullOrEmpty(Model.MaskedMobile) ? "" : "WhatsApp " + Model.MaskedMobile }
+                                            .Where(s => !string.IsNullOrEmpty(s)));
+}
+
+<div class="portal-card p-4 p-md-5 mx-auto" style="max-width:560px;">
+    <div class="text-center mb-4">
+        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3" style="width:64px;height:64px;background:#eef2ff;color:#4f46e5;font-size:1.8rem;">
+            <i class="bi bi-file-earmark-lock2" aria-hidden="true"></i>
+        </div>
+        <h1 class="h4 fw-bold mb-1">@(Model.IsSigned ? "Your signed Scope of Work" : "Scope of Work for your review")</h1>
+        <div class="text-muted">@Model.Title@(string.IsNullOrWhiteSpace(Model.ClientName) ? "" : " · " + Model.ClientName)</div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-circle me-1"></i>@error</div>
+    }
+    @if (!string.IsNullOrEmpty(info))
+    {
+        <div class="alert alert-success py-2" role="status"><i class="bi bi-check-circle me-1"></i>@info</div>
+    }
+
+    <p class="text-muted small">
+        To keep this document secure, we'll send a one-time code to <strong>@destinations</strong>. The same code is sent to both.
+    </p>
+
+    @if (showCode)
+    {
+        <form asp-action="Verify" asp-route-token="@Model.Token" method="post" class="mb-3" autocomplete="off">
+            <label for="otp" class="form-label fw-semibold">Enter the 6-digit code</label>
+            <input id="otp" name="otp" class="form-control form-control-lg text-center fw-bold" style="letter-spacing:.5em;"
+                   inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus
+                   aria-describedby="otpHelp" />
+            <div id="otpHelp" class="form-text">Valid for 10 minutes. Didn't get it? Check spam, or request a new code below.</div>
+            <button type="submit" class="btn btn-brand btn-lg w-100 mt-3"><i class="bi bi-unlock me-1"></i>Verify &amp; open</button>
+        </form>
+    }
+
+    <form asp-action="SendOtp" asp-route-token="@Model.Token" method="post">
+        <button type="submit" id="sendOtpBtn" class="btn @(showCode ? "btn-outline-secondary" : "btn-brand btn-lg") w-100"
+                @(Model.ResendInSeconds > 0 ? "disabled" : "") data-wait="@Model.ResendInSeconds">
+            <i class="bi bi-send me-1"></i><span id="sendOtpText">@(showCode ? "Send a new code" : "Send me the code")</span>
+        </button>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const btn = document.getElementById('sendOtpBtn');
+    const label = document.getElementById('sendOtpText');
+    let wait = parseInt(btn.dataset.wait || '0', 10);
+    if (wait <= 0) return;
+    const base = label.textContent;
+    const tick = () => {
+        if (wait <= 0) { btn.disabled = false; label.textContent = base; return; }
+        label.textContent = base + ' (' + wait + 's)';
+        wait--; setTimeout(tick, 1000);
+    };
+    tick();
+})();
+</script>
+}

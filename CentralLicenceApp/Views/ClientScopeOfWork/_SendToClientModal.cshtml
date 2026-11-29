@@ -1,0 +1,91 @@
+@*
+    "Send to client" dialog. Open it with a button carrying:
+      data-bs-toggle="modal" data-bs-target="#sendSowModal"
+      data-sow-id, data-sow-name, data-recipient, data-email, data-mobile, [data-quotation-id], [data-signed="true"]
+    Posts to ClientScopeOfWork/SendToClient and returns to the current page.
+*@
+@{
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+}
+<div class="modal fade" id="sendSowModal" tabindex="-1" aria-labelledby="sendSowTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="@Url.Action("SendToClient", "ClientScopeOfWork")" id="sendSowForm" novalidate>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="sendSowId" />
+            <input type="hidden" name="quotationId" id="sendSowQuotationId" />
+            <input type="hidden" name="returnUrl" value="@returnUrl" />
+            <div class="modal-header">
+                <h5 class="modal-title fw-semibold" id="sendSowTitle"><i class="bi bi-send me-2" style="color:#6366f1;"></i>Send to client for signature</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3 small text-muted">Agreement: <strong class="text-dark" id="sendSowName"></strong></div>
+                <div class="alert alert-warning py-2 small d-none" id="sendSowSignedWarn">
+                    <i class="bi bi-exclamation-triangle me-1"></i>This agreement is already signed. Sending again asks the client to sign the current version again.
+                </div>
+                <div class="mb-3">
+                    <label for="sendSowRecipient" class="form-label fw-semibold small">Client contact name</label>
+                    <input class="form-control" name="recipientName" id="sendSowRecipient" maxlength="200" />
+                </div>
+                <div class="mb-3">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" name="viaEmail" value="true" id="sendSowViaEmail" checked />
+                        <label class="form-check-label fw-semibold small" for="sendSowViaEmail"><i class="bi bi-envelope me-1"></i>Email</label>
+                    </div>
+                    <input type="email" class="form-control" name="email" id="sendSowEmail" maxlength="256" placeholder="client@example.com" />
+                </div>
+                <div class="mb-2">
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" name="viaWhatsApp" value="true" id="sendSowViaWa" checked />
+                        <label class="form-check-label fw-semibold small" for="sendSowViaWa"><i class="bi bi-whatsapp me-1"></i>WhatsApp</label>
+                    </div>
+                    <input type="tel" class="form-control" name="mobile" id="sendSowMobile" maxlength="20" placeholder="10-digit mobile or +country code" />
+                </div>
+                <div class="small text-muted mt-3">
+                    The client gets a secure link (valid 30 days). When they open it, the same one-time code is sent to this email and WhatsApp.
+                    Sending again cancels any earlier unsigned link for this agreement.
+                </div>
+                <div class="text-danger small mt-2" id="sendSowError" role="alert" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn text-white" style="background:#4f46e5;" id="sendSowSubmit"><i class="bi bi-send me-1"></i>Send link</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    const modal = document.getElementById('sendSowModal');
+    if (!modal || modal.dataset.bound) return;
+    modal.dataset.bound = '1';
+    const $ = id => document.getElementById(id);
+
+    modal.addEventListener('show.bs.modal', function (e) {
+        const b = e.relatedTarget; if (!b) return;
+        $('sendSowId').value = b.dataset.sowId || '';
+        $('sendSowQuotationId').value = b.dataset.quotationId || '';
+        $('sendSowName').textContent = b.dataset.sowName || '';
+        $('sendSowRecipient').value = b.dataset.recipient || '';
+        $('sendSowEmail').value = b.dataset.email || '';
+        $('sendSowMobile').value = b.dataset.mobile || '';
+        $('sendSowViaEmail').checked = !!b.dataset.email;
+        $('sendSowViaWa').checked = !!b.dataset.mobile;
+        $('sendSowSignedWarn').classList.toggle('d-none', b.dataset.signed !== 'true');
+        $('sendSowError').textContent = '';
+        $('sendSowSubmit').disabled = false;
+    });
+
+    $('sendSowForm').addEventListener('submit', function (e) {
+        const err = $('sendSowError');
+        const viaEmail = $('sendSowViaEmail').checked, viaWa = $('sendSowViaWa').checked;
+        const email = $('sendSowEmail').value.trim(), digits = $('sendSowMobile').value.replace(/\D/g, '');
+        let msg = '';
+        if (!viaEmail && !viaWa) msg = 'Choose email, WhatsApp or both.';
+        else if (viaEmail && !/^[^\s@@]+@@[^\s@@]+\.[^\s@@]+$/.test(email)) msg = 'Enter a valid client email address.';
+        else if (viaWa && (digits.length < 10 || digits.length > 15)) msg = 'Enter a valid WhatsApp number.';
+        if (msg) { e.preventDefault(); err.textContent = msg; return; }
+        $('sendSowSubmit').disabled = true;
+    });
+})();
+</script>

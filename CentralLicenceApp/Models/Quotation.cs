@@ -25,6 +25,11 @@ namespace CentralLicenceApp.Models
         /// <summary>Populated from TermsConditionTemplate.Description via JOIN — not stored directly.</summary>
         public string? TermsAndConditions { get; set; }
 
+        /// <summary>Optional FK to ClientScopeOfWork (must belong to the same client).</summary>
+        public int? ScopeOfWorkId { get; set; }
+        /// <summary>Populated from ClientScopeOfWork.AgreementName on load — not stored.</summary>
+        public string? ScopeOfWorkName { get; set; }
+
         public decimal SubTotal { get; set; }
         public decimal TotalCgst { get; set; }
         public decimal TotalSgst { get; set; }

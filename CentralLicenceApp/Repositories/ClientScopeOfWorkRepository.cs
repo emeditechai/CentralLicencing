@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using CentralLicenceApp.Models;
+using Dapper;
+using Microsoft.Data.SqlClient;
+
+namespace CentralLicenceApp.Repositories
+{
+    public interface IClientScopeOfWorkRepository
+    {
+        /// <summary>Creates the tables, Business Unit menu entry and Quotation link column and client-link table if missing (093–095).</summary>
+        Task EnsureSchemaAsync();
+        /// <summary>Agreements for one client (for the quotation dropdown): active ones, plus <paramref name="includeId"/> if given.</summary>
+        Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null);
+        /// <summary>Number of quotations linked to the agreement.</summary>
+        Task<int> CountLinkedQuotationsAsync(int id);
+        Task<bool> IsLinkedToQuotationAsync(int id, int quotationId);
+        Task<List<ClientScopeOfWork>> GetAllAsync(string? search, int? partyId);
+        /// <summary>Loads an agreement with client details and signatories (in print order).</summary>
+        Task<ClientScopeOfWork?> GetByIdAsync(int id);
+        Task<int> CreateAsync(ClientScopeOfWork sow);
+        Task<bool> UpdateAsync(ClientScopeOfWork sow);
+        Task<bool> DeleteAsync(int id);
+    }
+
+    public class ClientScopeOfWorkRepository : IClientScopeOfWorkRepository
+    {
+        private readonly string _connectionString;
+
+        public ClientScopeOfWorkRepository(string connectionString) => _connectionString = connectionString;
+
+        private SqlConnection CreateConnection() => new SqlConnection(_connectionString);
+
+        private const string Select = @"
+            SELECT s.*, p.PartyName, p.Address AS PartyAddress, p.ContactPerson AS PartyContactPerson,
+                   p.Mobile AS PartyMobile, p.Email AS PartyEmail, p.GSTINNo AS PartyGSTINNo,
+                   cu.FullName AS CreatedByName, uu.FullName AS UpdatedByName
+            FROM ClientScopeOfWork s
+            INNER JOIN PartyMaster p ON p.Id = s.PartyId
+            LEFT JOIN UserMaster cu ON cu.Id = s.CreatedBy
+            LEFT JOIN UserMaster uu ON uu.Id = s.UpdatedBy";
+
+        private static readonly string[] SchemaScripts =
+        {
+            "093_CreateClientScopeOfWork.sql",
+            "094_AddScopeOfWorkToQuotation.sql",
+            "095_CreateScopeOfWorkShare.sql",
+            "096_ScopeOfWorkShareRevisionRequest.sql"
+        };
+
+        public async Task EnsureSchemaAsync()
+        {
+            using var conn = CreateConnection();
+            foreach (var script in SchemaScripts)
+            {
+                var path = Helpers.SqlScriptPath.Resolve(script);
+                if (!File.Exists(path)) continue;
+                var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+                foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            }
+        }
+
+        public async Task<List<ScopeOfWorkOption>> GetOptionsForPartyAsync(int partyId, int? includeId = null)
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<ScopeOfWorkOption>(@"
+                SELECT Id, AgreementName, PartyId, IsActive, ImplementationStartDate, GoLiveDate
+                FROM ClientScopeOfWork
+                WHERE PartyId = @partyId AND (IsActive = 1 OR Id = @includeId)
+                ORDER BY AgreementName", new { partyId, includeId })).ToList();
+        }
+
+        public async Task<bool> IsLinkedToQuotationAsync(int id, int quotationId)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(1) FROM Quotation WHERE Id = @quotationId AND ScopeOfWorkId = @id", new { id, quotationId }) > 0;
+        }
+
+        public async Task<int> CountLinkedQuotationsAsync(int id)
+        {
+            using var conn = CreateConnection();
+            return await conn.ExecuteScalarAsync<int>(
+                "IF COL_LENGTH('dbo.Quotation', 'ScopeOfWorkId') IS NULL SELECT 0 ELSE SELECT COUNT(1) FROM Quotation WHERE ScopeOfWorkId = @id",
+                new { id });
+        }
+
+        public async Task<List<ClientScopeOfWork>> GetAllAsync(string? search, int? partyId)
+        {
+            using var conn = CreateConnection();
+            var where = new List<string>();
+            if (!string.IsNullOrWhiteSpace(search)) where.Add("(s.AgreementName LIKE @S OR p.PartyName LIKE @S)");
+            if (partyId is > 0) where.Add("s.PartyId = @PartyId");
+            var sql = Select + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "") + " ORDER BY s.CreatedAt DESC";
+            var list = (await conn.QueryAsync<ClientScopeOfWork>(sql, new { S = $"%{search?.Trim()}%", PartyId = partyId })).ToList();
+
+            if (list.Count > 0)
+            {
+                var rows = await conn.QueryAsync<(int ScopeOfWorkId, int Id, string? FullName, string Username)>(@"
+                    SELECT x.ScopeOfWorkId, u.Id, u.FullName, u.Username
+                    FROM ClientScopeOfWorkSignatories x
+                    INNER JOIN UserMaster u ON u.Id = x.UserId
+                    WHERE x.ScopeOfWorkId IN @Ids
+                    ORDER BY x.ScopeOfWorkId, x.SortOrder", new { Ids = list.Select(l => l.Id).ToList() });
+                var bySow = rows.ToLookup(r => r.ScopeOfWorkId);
+                foreach (var s in list)
+                    s.Signatories = bySow[s.Id].Select(r => new UserMaster { Id = r.Id, FullName = r.FullName, Username = r.Username }).ToList();
+            }
+            return list;
+        }
+
+        public async Task<ClientScopeOfWork?> GetByIdAsync(int id)
+        {
+            using var conn = CreateConnection();
+            var sow = await conn.QuerySingleOrDefaultAsync<ClientScopeOfWork>(Select + " WHERE s.Id = @id", new { id });
+            if (sow == null) return null;
+
+            sow.Signatories = (await conn.QueryAsync<UserMaster>(@"
+                SELECT u.Id, u.FullName, u.Username, u.DigitalSignaturePath
+                FROM ClientScopeOfWorkSignatories x
+                INNER JOIN UserMaster u ON u.Id = x.UserId
+                WHERE x.ScopeOfWorkId = @id
+                ORDER BY x.SortOrder", new { id })).ToList();
+            sow.SignatoryUserIds = sow.Signatories.Select(u => u.Id).ToList();
+            return sow;
+        }
+
+        public async Task<int> CreateAsync(ClientScopeOfWork sow)
+        {
+            using var conn = CreateConnection();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            var id = await conn.ExecuteScalarAsync<int>(@"
+                INSERT INTO ClientScopeOfWork
+                    (AgreementName, PartyId, ImplementationStartDate, ImplementationEndDate, GoLiveDate, AgreementContent,
+                     HeaderImagePath, FooterImagePath, IsActive, CreatedBy, CreatedAt)
+                VALUES
+                    (@AgreementName, @PartyId, @ImplementationStartDate, @ImplementationEndDate, @GoLiveDate, @AgreementContent,
+                     @HeaderImagePath, @FooterImagePath, @IsActive, @CreatedBy, GETDATE());
+                SELECT CAST(SCOPE_IDENTITY() AS INT);", sow, tx);
+            await SaveSignatoriesAsync(conn, tx, id, sow.SignatoryUserIds);
+            tx.Commit();
+            return id;
+        }
+
+        public async Task<bool> UpdateAsync(ClientScopeOfWork sow)
+        {
+            using var conn = CreateConnection();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            var updated = await conn.ExecuteAsync(@"
+                UPDATE ClientScopeOfWork SET
+                    AgreementName           = @AgreementName,
+                    PartyId                 = @PartyId,
+                    ImplementationStartDate = @ImplementationStartDate,
+                    ImplementationEndDate   = @ImplementationEndDate,
+                    GoLiveDate              = @GoLiveDate,
+                    AgreementContent        = @AgreementContent,
+                    HeaderImagePath         = @HeaderImagePath,
+                    FooterImagePath         = @FooterImagePath,
+                    IsActive                = @IsActive,
+                    UpdatedBy               = @UpdatedBy,
+                    UpdatedAt               = GETDATE()
+                WHERE Id = @Id", sow, tx) > 0;
+            if (!updated) { tx.Rollback(); return false; }
+            await SaveSignatoriesAsync(conn, tx, sow.Id, sow.SignatoryUserIds);
+            tx.Commit();
+            return true;
+        }
+
+        public async Task<bool> DeleteAsync(int id)
+        {
+            using var conn = CreateConnection();
+            // Signatory rows go with it (ON DELETE CASCADE).
+            return await conn.ExecuteAsync("DELETE FROM ClientScopeOfWork WHERE Id = @id", new { id }) > 0;
+        }
+
+        private static async Task SaveSignatoriesAsync(SqlConnection conn, SqlTransaction tx, int sowId, IEnumerable<int> userIds)
+        {
+            await conn.ExecuteAsync("DELETE FROM ClientScopeOfWorkSignatories WHERE ScopeOfWorkId = @sowId", new { sowId }, tx);
+            var ids = userIds.Distinct().Take(ClientScopeOfWork.MaxSignatories).ToList();
+            for (var i = 0; i < ids.Count; i++)
+                await conn.ExecuteAsync(
+                    "INSERT INTO ClientScopeOfWorkSignatories (ScopeOfWorkId, UserId, SortOrder) VALUES (@sowId, @userId, @sort)",
+                    new { sowId, userId = ids[i], sort = i + 1 }, tx);
+        }
+    }
+}

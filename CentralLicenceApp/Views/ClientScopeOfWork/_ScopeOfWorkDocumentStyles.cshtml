@@ -1,0 +1,69 @@
+@* Styles for _ScopeOfWorkDocument. Self-contained (no CDN) so server-side PDF rendering never waits on the network. *@
+<style>
+    .sow-doc{font-family:'Segoe UI',Arial,sans-serif;font-size:11.5px;color:#1a1a2e;width:100%;max-width:100%;}
+    .sow-doc *{box-sizing:border-box;}
+    .sow-doc .doc-title{font-size:16px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#1e293b;text-align:center;margin-bottom:2px;}
+    .sow-doc .doc-sub{font-size:12px;text-align:center;color:#475569;margin-bottom:8px;}
+    .sow-doc .info{width:100%;border-collapse:collapse;margin-bottom:14px;border:1px solid #cbd5e1;table-layout:fixed;}
+    .sow-doc .info td{border:1px solid #e2e8f0;padding:5px 8px;font-size:10.5px;vertical-align:top;}
+    .sow-doc .info td{overflow-wrap:break-word;}
+    .sow-doc .info td.k{width:22%;color:#475569;font-weight:600;background:#f8fafc;}
+    .sow-doc .info td.v{width:28%;color:#1e293b;}
+
+    /* Rich text (Quill output) */
+    .sow-doc .rt{line-height:1.6;font-size:11.5px;color:#1e293b;width:100%;max-width:100%;overflow-wrap:break-word;word-break:normal;}
+    .sow-doc .rt, .sow-doc .rt *{max-width:100%!important;white-space:normal!important;}
+    .sow-doc .rt p{margin:0 0 6px;text-align:justify;text-justify:inter-word;}
+    .sow-doc .rt li{text-align:justify;}
+    .sow-doc .rt h1,.sow-doc .rt h2,.sow-doc .rt h3,.sow-doc .rt h4{color:#0f172a;font-weight:700;line-height:1.3;page-break-after:avoid;break-after:avoid;text-align:left;}
+    .sow-doc .rt h1{font-size:17px;margin:12px 0 6px;padding-bottom:3px;border-bottom:1.5px solid #cbd5e1;}
+    .sow-doc .rt h2{font-size:14px;margin:12px 0 5px;}
+    .sow-doc .rt h3{font-size:12.5px;margin:10px 0 4px;}
+    .sow-doc .rt h4{font-size:12px;margin:8px 0 4px;}
+    .sow-doc .rt strong + br{line-height:2;}
+    /* Tables in the agreement: always fit the page, readable borders, rows not split across pages */
+    .sow-doc .rt table{width:100%!important;border-collapse:collapse;margin:6px 0 10px;table-layout:auto;font-size:10.5px;}
+    .sow-doc .rt table td,.sow-doc .rt table th{border:1px solid #94a3b8;padding:4px 6px;vertical-align:top;text-align:left;overflow-wrap:break-word;}
+    .sow-doc .rt table tr:first-child td,.sow-doc .rt table th{background:#f1f5f9;font-weight:600;}
+    .sow-doc .rt table tr{page-break-inside:avoid;break-inside:avoid;}
+    .sow-doc .rt table p{margin:0;text-align:left;}
+    .sow-doc .rt pre,.sow-doc .rt code{white-space:pre-wrap!important;font-family:Consolas,'Courier New',monospace;font-size:10px;}
+    .sow-doc .rt ol,.sow-doc .rt ul{padding-left:1.6em;margin:2px 0 6px;}
+    .sow-doc .rt li{margin:0 0 3px;page-break-inside:avoid;break-inside:avoid;}
+    .sow-doc .rt blockquote{border-left:3px solid #cbd5e1;margin:4px 0;padding:2px 10px;color:#475569;}
+    .sow-doc .rt img{max-width:100%;height:auto;}
+    .sow-doc .rt a{color:#4338ca;}
+    .sow-doc .rt .ql-align-center{text-align:center;}
+    .sow-doc .rt .ql-align-right{text-align:right;}
+    .sow-doc .rt .ql-align-justify{text-align:justify;}
+    .sow-doc .rt .ql-size-small{font-size:.75em;}
+    .sow-doc .rt .ql-size-large{font-size:1.5em;}
+    .sow-doc .rt .ql-size-huge{font-size:2.5em;}
+    .sow-doc .rt .ql-indent-1{padding-left:3em;} .sow-doc .rt .ql-indent-2{padding-left:6em;} .sow-doc .rt .ql-indent-3{padding-left:9em;}
+    .sow-doc .rt .ql-indent-4{padding-left:12em;} .sow-doc .rt .ql-indent-5{padding-left:15em;}
+    .sow-doc .rt li.ql-indent-1{margin-left:3em;padding-left:0;} .sow-doc .rt li.ql-indent-2{margin-left:6em;padding-left:0;}
+
+    /* Signatures – never split across pages */
+    .sow-doc .sig-section{page-break-inside:avoid;break-inside:avoid;}
+    .sow-doc .sig-caption{margin-top:12mm;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;}
+    .sow-doc .sig-row{display:flex;justify-content:space-between;gap:10mm;margin-top:3mm;}
+    .sow-doc .sig-row.one{justify-content:flex-end;}
+    .sow-doc .sig-block{flex:0 1 48mm;text-align:center;}
+    .sow-doc .sig-img{display:block;max-height:16mm;max-width:100%;object-fit:contain;margin:0 auto 2px;}
+    .sow-doc .sig-space{height:16mm;}
+    .sow-doc .sig-line{border-top:1px dashed #94a3b8;margin-top:2px;padding-top:3px;}
+    .sow-doc .sig-name{font-weight:700;font-size:11px;color:#1e293b;}
+    .sow-doc .sig-label{font-size:9.5px;color:#64748b;}
+
+    /* Client acceptance */
+    .sow-doc .accept{margin-top:10mm;border:1.5px solid #16a34a;border-radius:6px;padding:10px 12px;page-break-inside:avoid;break-inside:avoid;background:#f0fdf4;}
+    .sow-doc .accept-title{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#15803d;margin-bottom:4px;}
+    .sow-doc .accept-text{margin:0 0 8px;font-size:11px;}
+    .sow-doc .accept-grid{display:flex;gap:12mm;align-items:flex-end;}
+    .sow-doc .accept-sign{flex:0 0 60mm;text-align:center;}
+    .sow-doc .client-sig{display:block;max-height:20mm;max-width:100%;object-fit:contain;margin:0 auto 2px;}
+    .sow-doc .audit{flex:1;border-collapse:collapse;font-size:9.5px;color:#334155;}
+    .sow-doc .audit td{padding:1px 6px 1px 0;vertical-align:top;}
+    .sow-doc .audit td:first-child{color:#64748b;white-space:nowrap;width:28mm;}
+    .sow-doc .mono{font-family:Consolas,'Courier New',monospace;font-size:8.5px;word-break:break-all;}
+</style>

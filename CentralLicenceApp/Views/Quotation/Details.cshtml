@@ -21,6 +21,27 @@
     <span class="badge rounded-pill px-3 py-2 ms-auto" style="font-size:.8rem;@statusStyle">@Model.Status</span>
 </div>
 
+@if (ViewBag.SowLatestShare is CentralLicenceApp.Models.ScopeOfWorkShare { IsRevisionRequested: true } pendingRev)
+{
+    <!-- Client sent the Scope of Work back for changes: make it impossible to miss -->
+    <div class="alert d-flex flex-wrap gap-3 align-items-start mb-3" role="alert"
+         style="background:#fffbeb;border:1.5px solid #f59e0b;border-left:6px solid #d97706;border-radius:12px;color:#78350f;">
+        <i class="bi bi-exclamation-triangle-fill fs-3" style="color:#d97706;" aria-hidden="true"></i>
+        <div class="flex-grow-1" style="min-width:260px;">
+            <div class="fw-bold" style="font-size:1rem;">Client requested changes to the Scope of Work</div>
+            <div class="small mb-2">
+                <strong>@Model.ScopeOfWorkName</strong> · @pendingRev.RevisionRequestedBy · @pendingRev.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")
+            </div>
+            <div class="p-2 rounded-2" style="background:#fff;border:1px solid #fde68a;white-space:pre-wrap;font-size:.9rem;">@pendingRev.RevisionComments</div>
+        </div>
+        <div class="d-flex flex-column gap-2">
+            <a asp-controller="ClientScopeOfWork" asp-action="Edit" asp-route-id="@Model.ScopeOfWorkId" asp-permission="ClientScopeOfWork:Edit"
+               class="btn btn-warning btn-sm fw-semibold" style="border-radius:8px;"><i class="bi bi-pencil-square me-1"></i>Revise agreement</a>
+            <a href="#scope-of-work" class="btn btn-outline-secondary btn-sm" style="border-radius:8px;"><i class="bi bi-send me-1"></i>Send revised version</a>
+        </div>
+    </div>
+}
+
 <div class="row g-3">
     <div class="col-lg-8">
         <!-- Party & Dates -->
@@ -50,6 +71,110 @@
                     <dt class="col-sm-4 text-muted fw-normal">Valid Until</dt>
                     <dd class="col-sm-8">@(Model.ValidUntilDate.HasValue ? Model.ValidUntilDate.Value.ToString("dd MMM yyyy") : "—")</dd>
                 </dl>
+            </div>
+        </div>
+
+        <!-- Scope of Work (agreements of this quotation's party only) -->
+        @{
+            var scopeOfWorks = ViewBag.ScopeOfWorks as List<CentralLicenceApp.Models.ScopeOfWorkOption> ?? new();
+            var canChangeSow = !Model.IsCancelled && User.IsInRole("Administrator");
+        }
+        @{ var sowChangeRequested = ViewBag.SowLatestShare is CentralLicenceApp.Models.ScopeOfWorkShare { IsRevisionRequested: true }; }
+        <div class="card mb-3" id="scope-of-work" style="scroll-margin-top:90px;@(sowChangeRequested ? "border:2px solid #f59e0b;box-shadow:0 0 0 4px rgba(245,158,11,.15);" : "")">
+            <div class="card-header d-flex align-items-center" style="@(sowChangeRequested ? "background:#fffbeb;" : "")">
+                <span><i class="bi bi-file-earmark-ruled me-2" style="color:#6366f1;"></i>Scope of Work</span>
+                @if (sowChangeRequested)
+                {
+                    <span class="badge rounded-pill ms-auto px-2 py-1" style="background:#d97706;color:#fff;font-size:.72rem;">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Changes requested
+                    </span>
+                }
+            </div>
+            <div class="card-body">
+                @if (Model.ScopeOfWorkId.HasValue)
+                {
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <span class="fw-semibold" style="font-size:.9rem;">@(Model.ScopeOfWorkName ?? "Scope of work")</span>
+                        <a asp-controller="ClientScopeOfWork" asp-action="Print" asp-route-id="@Model.ScopeOfWorkId" asp-permission="ClientScopeOfWork:Print"
+                           target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary py-0 px-2" title="Print preview of the scope of work"
+                           aria-label="Print preview of @Model.ScopeOfWorkName"><i class="bi bi-eye"></i></a>
+                        @{
+                            var sowShare = ViewBag.SowLatestShare as CentralLicenceApp.Models.ScopeOfWorkShare;
+                            var sowParty = ViewBag.SowParty as CentralLicenceApp.Models.PartyMaster;
+                        }
+                        @if (!Model.IsCancelled)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" title="Send to client by email &amp; WhatsApp for signature"
+                                    aria-label="Send scope of work to client" asp-permission="ClientScopeOfWork:Edit"
+                                    data-bs-toggle="modal" data-bs-target="#sendSowModal"
+                                    data-sow-id="@Model.ScopeOfWorkId" data-sow-name="@Model.ScopeOfWorkName" data-quotation-id="@Model.Id"
+                                    data-recipient="@(sowParty?.ContactPerson ?? Model.PartyName)" data-email="@sowParty?.Email" data-mobile="@sowParty?.Mobile"
+                                    data-signed="@(sowShare?.IsSigned == true ? "true" : "false")">
+                                <i class="bi bi-send"></i>
+                            </button>
+                        }
+                        <a asp-controller="ClientScopeOfWork" asp-action="Links" asp-route-id="@Model.ScopeOfWorkId" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                           title="Client links &amp; signed copies" aria-label="Client links"><i class="bi bi-clock-history"></i></a>
+                    </div>
+                    @if (sowShare != null)
+                    {
+                        <div class="mb-3 small">
+                            @if (sowShare.IsSigned)
+                            {
+                                <span class="badge rounded-pill px-2 py-1" style="background:#dcfce7;color:#15803d;"><i class="bi bi-patch-check me-1"></i>Signed by client</span>
+                                <span class="ms-1">@sowShare.SignerName · @sowShare.SignedAt?.ToString("dd MMM yyyy, hh:mm tt")</span>
+                                <a asp-controller="ClientScopeOfWork" asp-action="SignedCopy" asp-route-shareId="@sowShare.Id" asp-route-returnUrl="@Url.Action("Details", new { id = Model.Id })"
+                                   target="_blank" rel="noopener" class="ms-2 fw-semibold text-decoration-none">View signed agreement</a>
+                            }
+                            else if (sowShare.IsRevisionRequested)
+                            {
+                                <span class="badge rounded-pill px-2 py-1" style="@sowShare.BadgeStyle"><i class="bi bi-arrow-return-left me-1"></i>Changes requested</span>
+                                <span class="ms-1">@sowShare.RevisionRequestedBy · @sowShare.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")</span>
+                                <div class="mt-1 p-2 rounded" style="white-space:pre-wrap;background:#fffbeb;border-left:3px solid #f59e0b;">@sowShare.RevisionComments</div>
+                                <div class="mt-1">
+                                    <a asp-controller="ClientScopeOfWork" asp-action="Edit" asp-route-id="@Model.ScopeOfWorkId" asp-permission="ClientScopeOfWork:Edit" class="fw-semibold text-decoration-none">Revise the agreement</a>
+                                    <span class="text-muted">, then send the revised version with the <i class="bi bi-send"></i> button.</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="badge rounded-pill px-2 py-1" style="@sowShare.BadgeStyle">@sowShare.DisplayStatus</span>
+                                <span class="ms-1 text-muted">Sent @sowShare.SentAt.ToString("dd MMM yyyy") to @(sowShare.RecipientEmail ?? sowShare.RecipientMobile)</span>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="text-muted mb-3" style="font-size:.85rem;">No scope of work linked.</p>
+                }
+
+                @if (canChangeSow)
+                {
+                    <form asp-action="LinkScopeOfWork" asp-route-id="@Model.Id" asp-permission="Quotation:Edit" method="post" class="d-flex gap-2 flex-wrap">
+                        @Html.AntiForgeryToken()
+                        <select name="scopeOfWorkId" class="form-select form-select-sm" style="border-radius:8px;max-width:420px;" aria-label="Scope of work for @Model.PartyName">
+                            <option value="">-- None --</option>
+                            @foreach (var s in scopeOfWorks)
+                            {
+                                <option value="@s.Id" selected="@(Model.ScopeOfWorkId == s.Id)">@s.AgreementName@(s.IsActive ? "" : " (inactive)")</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-outline-primary" style="border-radius:8px;">
+                            <i class="bi bi-link-45deg me-1"></i>@(Model.ScopeOfWorkId.HasValue ? "Update" : "Link")
+                        </button>
+                    </form>
+                    <div class="text-muted mt-1" style="font-size:.78rem;">
+                        @if (scopeOfWorks.Any())
+                        {
+                            <text>Showing agreements for <strong>@Model.PartyName</strong> only. Choose "-- None --" to remove the link.</text>
+                        }
+                        else
+                        {
+                            <text>No scope of work agreements for <strong>@Model.PartyName</strong> yet. Create one under Business Unit › Client Scope of Work Agreement.</text>
+                        }
+                    </div>
+                }
             </div>
         </div>
 
@@ -304,3 +429,5 @@
             document.getElementById('cancelRemarksError').style.display = 'none';
     });
 </script>
+
+<partial name="~/Views/ClientScopeOfWork/_SendToClientModal.cshtml" />

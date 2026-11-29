@@ -12,6 +12,7 @@
     var fromVal        = ViewBag.From  as string ?? string.Empty;
     var toVal          = ViewBag.To    as string ?? string.Empty;
     var statusVal      = ViewBag.Status as string ?? string.Empty;
+    var sowRevisionPending = ViewBag.SowRevisionPending as HashSet<int> ?? new();
 }
 
 <div class="d-flex align-items-center justify-content-between mb-3">
@@ -199,7 +200,16 @@
                                 <td style="font-size:.85rem;">@item.QuotationDate.ToString("dd MMM yyyy")</td>
                                 <td style="font-size:.85rem;">@(item.ValidUntilDate.HasValue ? item.ValidUntilDate.Value.ToString("dd MMM yyyy") : "—")</td>
                                 <td class="fw-semibold" style="font-size:.875rem;">₹@item.TotalAmount.ToString("0.00")</td>
-                                <td><span class="badge rounded-pill px-2 py-1" style="font-size:.72rem;@statusStyle">@item.Status</span></td>
+                                <td>
+                                    <span class="badge rounded-pill px-2 py-1" style="font-size:.72rem;@statusStyle">@item.Status</span>
+                                    @if (sowRevisionPending.Contains(item.Id))
+                                    {
+                                        <a asp-action="Details" asp-route-id="@item.Id" asp-fragment="scope-of-work" class="badge rounded-pill px-2 py-1 text-decoration-none d-inline-block mt-1"
+                                           style="font-size:.7rem;background:#fef3c7;color:#b45309;border:1px solid #f59e0b;" title="Client requested changes to the Scope of Work">
+                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>SOW changes requested
+                                        </a>
+                                    }
+                                </td>
                                 <td class="pe-3">
                                     <div class="d-flex gap-2">
                                         <a asp-action="Details" asp-route-id="@item.Id"

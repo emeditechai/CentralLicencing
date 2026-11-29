@@ -26,7 +26,10 @@ namespace CentralLicenceApp.Services
         private const int MaxTextLength = 3500;
 
         // Email types that must not be mirrored (the SMTP test on the Email Engine page; demo messages send their own WhatsApp).
-        private static readonly string[] SkippedEmailTypes = { "Email Engine Test", "Enquiry Demo" };
+        private static readonly string[] SkippedEmailTypes = { "Email Engine Test", "Enquiry Demo",
+            // Scope of Work sends its own WhatsApp (OTP, link, signed copy).
+            ScopeOfWorkShareService.EmailTypeLink, ScopeOfWorkShareService.EmailTypeOtp, ScopeOfWorkShareService.EmailTypeSigned,
+            ScopeOfWorkShareService.EmailTypeRevision };
 
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<WhatsAppEmailNotifier> _logger;

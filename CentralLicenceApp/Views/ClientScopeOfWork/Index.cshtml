@@ -1,0 +1,177 @@
+@model List<CentralLicenceApp.Models.ClientScopeOfWork>
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = "Client Scope of Work Agreement";
+    var search = ViewBag.Search as string;
+    var partyId = ViewBag.PartyId as int?;
+    var parties = ViewBag.Parties as List<PartyMaster> ?? new();
+    var filtered = !string.IsNullOrWhiteSpace(search) || partyId is > 0;
+    string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "-";
+    var latest = ViewBag.LatestShares as Dictionary<int, ScopeOfWorkShare> ?? new();
+    var contacts = ViewBag.PartyContacts as Dictionary<int, (string? Email, string? Mobile, string? ContactPerson)> ?? new();
+}
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Client Scope of Work Agreement</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@Model.Count agreement@(Model.Count == 1 ? "" : "s") @(filtered ? "found" : "configured")</p>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <form asp-action="Index" method="get" class="d-flex gap-2 flex-wrap">
+            <select name="partyId" class="form-select form-select-sm" style="border-radius:10px;min-width:200px;" aria-label="Filter by client" onchange="this.form.submit()">
+                <option value="">All clients</option>
+                @foreach (var p in parties)
+                {
+                    <option value="@p.Id" selected="@(partyId == p.Id)">@p.PartyName</option>
+                }
+            </select>
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Search name or client" style="border-radius:10px;min-width:220px;" aria-label="Search agreements" />
+            <button type="submit" class="btn btn-sm btn-outline-secondary" style="border-radius:10px;" title="Search"><i class="bi bi-search"></i></button>
+            @if (filtered)
+            {
+                <a asp-action="Index" class="btn btn-sm btn-link text-decoration-none">Clear</a>
+            }
+        </form>
+        <a asp-action="Create" asp-permission="ClientScopeOfWork:Create" class="btn btn-primary" style="background:#180a3c;border:none;border-radius:10px;">
+            <i class="bi bi-plus-lg me-1"></i> New Agreement
+        </a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table tbl-clean mb-0">
+                <thead>
+                    <tr>
+                        <th class="ps-3">#</th>
+                        <th>Name</th>
+                        <th>Client</th>
+                        <th>Impl. Start</th>
+                        <th>Impl. End</th>
+                        <th>Go-Live</th>
+                        <th>Signatories</th>
+                        <th>Status</th>
+                        <th>Client Signature</th>
+                        <th>Last Updated</th>
+                        <th class="pe-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr>
+                            <td colspan="11" class="text-center py-5 text-muted">
+                                <i class="bi bi-file-earmark-ruled fs-1 d-block mb-2"></i>No scope of work agreements found
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        var i = 0;
+                        foreach (var item in Model)
+                        {
+                            i++;
+                            <tr>
+                                <td class="ps-3" style="color:#94a3b8;font-size:.8rem;">@i</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div style="width:32px;height:32px;background:#e0f2fe;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#0369a1;font-size:.9rem;flex-shrink:0;">
+                                            <i class="bi bi-file-earmark-ruled"></i>
+                                        </div>
+                                        <span class="fw-semibold" style="font-size:.875rem;">@item.AgreementName</span>
+                                    </div>
+                                </td>
+                                <td style="font-size:.85rem;">@item.PartyName</td>
+                                <td style="font-size:.82rem;white-space:nowrap;">@D(item.ImplementationStartDate)</td>
+                                <td style="font-size:.82rem;white-space:nowrap;">@D(item.ImplementationEndDate)</td>
+                                <td style="font-size:.82rem;white-space:nowrap;">@D(item.GoLiveDate)</td>
+                                <td style="font-size:.8rem;">
+                                    @if (item.Signatories.Any())
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var sg in item.Signatories)
+                                            {
+                                                <span class="badge rounded-pill" style="background:#ede9fe;color:#6d28d9;font-weight:500;">@(string.IsNullOrWhiteSpace(sg.FullName) ? sg.Username : sg.FullName)</span>
+                                            }
+                                        </div>
+                                    }
+                                    else { <span class="text-muted">-</span> }
+                                </td>
+                                <td>
+                                    @if (item.IsActive)
+                                    {
+                                        <span class="badge badge-ok rounded-pill px-2 py-1" style="font-size:.73rem;">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-neu rounded-pill px-2 py-1" style="font-size:.73rem;">Inactive</span>
+                                    }
+                                </td>
+                                <td style="font-size:.8rem;">
+                                    @if (latest.TryGetValue(item.Id, out var ls))
+                                    {
+                                        <a asp-action="Links" asp-route-id="@item.Id" class="text-decoration-none">
+                                            <span class="badge rounded-pill px-2 py-1" style="font-size:.73rem;@ls.BadgeStyle">@ls.DisplayStatus</span>
+                                        </a>
+                                        @if (ls.IsSigned) { <div class="text-muted" style="font-size:.72rem;">@ls.SignerName · @ls.SignedAt?.ToString("dd MMM yyyy")</div> }
+                                    }
+                                    else { <span class="text-muted">Not sent</span> }
+                                </td>
+                                <td style="font-size:.82rem;">
+                                    @((item.UpdatedAt ?? item.CreatedAt).ToString("dd MMM yyyy"))
+                                    @{ var by = item.UpdatedAt.HasValue ? item.UpdatedByName : item.CreatedByName; }
+                                    @if (!string.IsNullOrWhiteSpace(by)) { <div class="text-muted" style="font-size:.75rem;">@by</div> }
+                                </td>
+                                <td class="pe-3">
+                                    <div class="d-flex gap-1">
+                                        <a asp-action="Print" asp-route-id="@item.Id" asp-permission="ClientScopeOfWork:Print" target="_blank" rel="noopener"
+                                           class="btn btn-sm btn-outline-primary" title="Print preview (A4)" aria-label="Print preview of @item.AgreementName" style="border-radius:7px;">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        <a asp-action="Print" asp-route-id="@item.Id" asp-route-autoprint="true" asp-permission="ClientScopeOfWork:Print" target="_blank" rel="noopener"
+                                           class="btn btn-sm btn-outline-success" title="Print (A4)" aria-label="Print @item.AgreementName" style="border-radius:7px;">
+                                            <i class="bi bi-printer"></i>
+                                        </a>
+                                        @if (item.IsActive)
+                                        {
+                                            contacts.TryGetValue(item.PartyId, out var pc);
+                                            <button type="button" class="btn btn-sm btn-outline-primary" style="border-radius:7px;" title="Send to client for signature"
+                                                    aria-label="Send @item.AgreementName to client" asp-permission="ClientScopeOfWork:Edit"
+                                                    data-bs-toggle="modal" data-bs-target="#sendSowModal"
+                                                    data-sow-id="@item.Id" data-sow-name="@item.AgreementName"
+                                                    data-recipient="@(pc.ContactPerson ?? item.PartyName)" data-email="@pc.Email" data-mobile="@pc.Mobile"
+                                                    data-signed="@(latest.TryGetValue(item.Id, out var lsx) && lsx.IsSigned ? "true" : "false")">
+                                                <i class="bi bi-send"></i>
+                                            </button>
+                                        }
+                                        <a asp-action="Links" asp-route-id="@item.Id" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;border-color:#e2e8f0;" title="Client links &amp; signed copies" aria-label="Client links for @item.AgreementName">
+                                            <i class="bi bi-clock-history"></i>
+                                        </a>
+                                        <a asp-action="Edit" asp-route-id="@item.Id" asp-permission="ClientScopeOfWork:Edit"
+                                           class="btn btn-sm btn-outline-secondary" title="Edit" style="border-radius:7px;border-color:#e2e8f0;">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <form asp-action="Delete" asp-permission="ClientScopeOfWork:Delete" method="post"
+                                              data-swal-confirm="true"
+                                              data-swal-title="Delete Agreement?"
+                                              data-swal-text="Scope of work &lt;strong&gt;@item.AgreementName&lt;/strong&gt; for @item.PartyName will be permanently deleted."
+                                              data-swal-confirm-button="Yes, delete agreement">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" style="border-radius:7px;">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<partial name="_SendToClientModal" />

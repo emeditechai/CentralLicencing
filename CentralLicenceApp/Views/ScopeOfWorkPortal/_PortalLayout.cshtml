@@ -1,0 +1,52 @@
+@inject CentralLicenceApp.Repositories.ICompanySettingsRepository CompanyRepo
+@{
+    var company = await CompanyRepo.GetParentCompanyAsync();
+    var companyName = string.IsNullOrWhiteSpace(company?.CompanyName) ? "Scope of Work" : company!.CompanyName;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>@ViewData["Title"] – @companyName</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        body{background:#f1f5f9;color:#1e293b;font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;}
+        .portal-top{background:#1e293b;color:#fff;}
+        .portal-top .brand{font-weight:700;letter-spacing:.02em;}
+        .portal-top img{max-height:36px;background:#fff;border-radius:6px;padding:3px 6px;}
+        .portal-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 2px 10px rgba(15,23,42,.05);}
+        .portal-foot{color:#94a3b8;font-size:.8rem;}
+        .btn-brand{background:#4f46e5;border-color:#4f46e5;color:#fff;}
+        .btn-brand:hover,.btn-brand:focus{background:#4338ca;border-color:#4338ca;color:#fff;}
+        :focus-visible{outline:3px solid #a5b4fc;outline-offset:2px;}
+    </style>
+    @await RenderSectionAsync("Head", required: false)
+</head>
+<body>
+    <header class="portal-top py-3 mb-4">
+        <div class="container d-flex align-items-center gap-3" style="max-width:960px;">
+            @if (!string.IsNullOrWhiteSpace(company?.CompanyLogoPath))
+            {
+                <img src="@Url.Content(company!.CompanyLogoPath)" alt="@companyName" />
+            }
+            <span class="brand">@companyName</span>
+            <span class="ms-auto small text-white-50"><i class="bi bi-shield-lock me-1"></i>Secure document</span>
+        </div>
+    </header>
+
+    <main class="container pb-5" style="max-width:960px;">
+        @RenderBody()
+    </main>
+
+    <footer class="portal-foot text-center pb-4">
+        Sent by @companyName.@if (!string.IsNullOrWhiteSpace(company?.EmailId)) { <text> Questions? <a href="mailto:@company!.EmailId" class="text-secondary">@company.EmailId</a></text> }
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

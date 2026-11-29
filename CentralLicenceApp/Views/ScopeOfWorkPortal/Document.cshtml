@@ -1,0 +1,300 @@
+@model CentralLicenceApp.Models.ScopeOfWorkDocumentModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@{
+    ViewData["Title"] = Model.Title;
+    var token = (string)ViewBag.Token;
+    var share = Model.Share!;
+    var error = TempData["PortalError"] as string;
+    var justSigned = TempData["PortalSigned"] is true;
+    var nameValue = TempData["SignerName"] as string ?? share.RecipientName ?? "";
+    var designationValue = TempData["SignerDesignation"] as string ?? "";
+    var reviseOpen = TempData["ReviseOpen"] is true;
+    var reviseName = TempData["ReviseName"] as string ?? share.RecipientName ?? "";
+    var reviseComments = TempData["ReviseComments"] as string ?? "";
+    var hasHead = CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, Model.Sow.HeaderImagePath);
+    var hasFooter = CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, Model.Sow.FooterImagePath);
+}
+
+@section Head {
+    <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocumentStyles.cshtml" />
+    @if (!Model.IsSigned)
+    {
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Allura&family=Dancing+Script:wght@600&family=Great+Vibes&family=Sacramento&family=Satisfy&display=swap" />
+    }
+    <style>
+        .paper{background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 2px 14px rgba(15,23,42,.06);overflow:hidden;}
+        .paper .content{padding:24px 28px;}
+        .paper .head-img,.paper .foot-img{display:block;width:100%;max-height:160px;object-fit:contain;}
+        @@media (max-width:576px){ .paper .content{padding:16px 14px;} .sow-doc .info td.k{width:40%;} .sow-doc .accept-grid{flex-direction:column;align-items:stretch;} }
+        .sig-option{border:2px solid #e2e8f0;border-radius:10px;background:#fff;padding:6px;cursor:pointer;transition:border-color .15s, box-shadow .15s;width:100%;}
+        .sig-option:hover{border-color:#a5b4fc;}
+        .sig-option.selected{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.15);}
+        .sig-option canvas{width:100%;height:70px;display:block;}
+        .upload-preview{border:1px dashed #cbd5e1;border-radius:10px;min-height:90px;display:flex;align-items:center;justify-content:center;background:#f8fafc;}
+        .upload-preview img{max-height:90px;max-width:100%;object-fit:contain;}
+        .choice{border:2px solid #e2e8f0;border-radius:12px;background:#fff;padding:14px 16px;text-align:left;width:100%;transition:border-color .15s, box-shadow .15s;}
+        .choice:hover{border-color:#a5b4fc;}
+        .choice[aria-pressed="true"]{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.15);}
+        .choice.revise[aria-pressed="true"]{border-color:#d97706;box-shadow:0 0 0 3px rgba(217,119,6,.15);}
+    </style>
+}
+
+@if (justSigned || Model.IsSigned)
+{
+    <div class="alert alert-success d-flex flex-wrap align-items-center gap-3" role="status">
+        <i class="bi bi-patch-check-fill fs-3" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+            <div class="fw-bold">@(justSigned ? "Thank you — the agreement is signed." : "This agreement has been signed.")</div>
+            <div class="small">Signed by @share.SignerName on @share.SignedAt?.ToString("dd MMM yyyy, hh:mm tt"). A signed copy @(justSigned ? "is being" : "was") sent to your email and WhatsApp.</div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(share.SignedPdfFile))
+        {
+            <a class="btn btn-success" href="@Url.Action("Pdf", new { token })"><i class="bi bi-download me-1"></i>Download signed PDF</a>
+        }
+    </div>
+}
+else
+{
+    <div class="d-flex align-items-start gap-2 mb-3 text-muted small">
+        <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
+        <span>Please read the full Scope of Work below. At the end of the page you can agree and sign, or send it back for changes.</span>
+    </div>
+}
+
+<article class="paper mb-4" aria-label="Scope of Work document">
+    @if (hasHead) { <img class="head-img" src="@Url.Content(Model.Sow.HeaderImagePath!)" alt="" /> }
+    <div class="content">
+        <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocument.cshtml" model="Model" />
+    </div>
+    @if (hasFooter) { <img class="foot-img" src="@Url.Content(Model.Sow.FooterImagePath!)" alt="" /> }
+</article>
+
+@if (!Model.IsSigned)
+{
+    <div class="row g-3 mb-3" role="group" aria-label="What would you like to do?">
+        <div class="col-md-6">
+            <button type="button" class="choice" data-show="sign" aria-pressed="@(reviseOpen ? "false" : "true")">
+                <div class="fw-bold"><i class="bi bi-pen me-1 text-primary" aria-hidden="true"></i>Agree &amp; sign</div>
+                <div class="small text-muted">I accept this Scope of Work as it is.</div>
+            </button>
+        </div>
+        <div class="col-md-6">
+            <button type="button" class="choice revise" data-show="revise" aria-pressed="@(reviseOpen ? "true" : "false")">
+                <div class="fw-bold"><i class="bi bi-arrow-return-left me-1 text-warning" aria-hidden="true"></i>Request changes</div>
+                <div class="small text-muted">Send it back to the provider with my comments.</div>
+            </button>
+        </div>
+    </div>
+
+    <section class="portal-card p-4 @(reviseOpen ? "d-none" : "")" aria-labelledby="signHeading" id="sign">
+        <h2 id="signHeading" class="h5 fw-bold mb-1"><i class="bi bi-pen me-1" aria-hidden="true"></i>Agree &amp; sign</h2>
+        <p class="text-muted small mb-3">Your signature, name, date/time and IP address are recorded with the agreement. All fields marked * are required.</p>
+
+        @if (!string.IsNullOrEmpty(error) && !reviseOpen)
+        {
+            <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-circle me-1"></i>@error</div>
+        }
+
+        <form asp-action="Sign" asp-route-token="@token" method="post" enctype="multipart/form-data" id="signForm" novalidate>
+            <input type="hidden" name="signatureMethod" id="signatureMethod" value="Typed" />
+            <input type="hidden" name="typedSignature" id="typedSignature" />
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="signerName" class="form-label fw-semibold">Full name *</label>
+                    <input id="signerName" name="signerName" class="form-control" maxlength="100" required value="@nameValue" autocomplete="name" />
+                    <div class="invalid-feedback">Enter your full name.</div>
+                </div>
+                <div class="col-md-6">
+                    <label for="signerDesignation" class="form-label fw-semibold">Designation <span class="text-muted fw-normal">(optional)</span></label>
+                    <input id="signerDesignation" name="signerDesignation" class="form-control" maxlength="100" value="@designationValue" autocomplete="organization-title" placeholder="e.g. Director" />
+                </div>
+            </div>
+
+            <div class="mt-4">
+                <div class="fw-semibold mb-2">Signature *</div>
+                <ul class="nav nav-pills mb-3" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-typed" data-bs-toggle="pill" data-bs-target="#pane-typed" type="button" role="tab" aria-controls="pane-typed" aria-selected="true" data-method="Typed">
+                            <i class="bi bi-fonts me-1"></i>Use my name
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-upload" data-bs-toggle="pill" data-bs-target="#pane-upload" type="button" role="tab" aria-controls="pane-upload" aria-selected="false" data-method="Upload">
+                            <i class="bi bi-upload me-1"></i>Upload signature
+                        </button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="pane-typed" role="tabpanel" aria-labelledby="tab-typed">
+                        <p class="small text-muted mb-2">Choose a style for your name:</p>
+                        <div class="row g-2" id="sigOptions" role="radiogroup" aria-label="Signature styles"></div>
+                    </div>
+                    <div class="tab-pane fade" id="pane-upload" role="tabpanel" aria-labelledby="tab-upload">
+                        <label for="signatureFile" class="form-label small text-muted">PNG or JPG, up to 2 MB. A signature on a white or transparent background works best.</label>
+                        <input type="file" id="signatureFile" name="signatureFile" class="form-control" accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
+                        <div class="upload-preview mt-2" id="uploadPreview"><span class="text-muted small">No image selected</span></div>
+                    </div>
+                </div>
+                <div class="text-danger small mt-2" id="sigError" role="alert" aria-live="polite"></div>
+            </div>
+
+            <div class="form-check mt-4">
+                <input class="form-check-input" type="checkbox" id="agree" name="agree" value="true" required />
+                <label class="form-check-label" for="agree">
+                    I have read and agree to this Scope of Work on behalf of <strong>@Model.Sow.PartyName</strong>, and I am authorised to sign it. *
+                </label>
+                <div class="invalid-feedback">Please confirm to continue.</div>
+            </div>
+
+            <button type="submit" class="btn btn-brand btn-lg w-100 mt-4" id="submitBtn">
+                <i class="bi bi-check2-circle me-1"></i>Sign &amp; submit
+            </button>
+        </form>
+    </section>
+
+    <section class="portal-card p-4 @(reviseOpen ? "" : "d-none")" aria-labelledby="reviseHeading" id="revise">
+        <h2 id="reviseHeading" class="h5 fw-bold mb-1"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>Request changes</h2>
+        <p class="text-muted small mb-3">Tell the provider what needs to change. They will revise the Scope of Work and send you an updated version to accept and sign. This link will close once you send your comments.</p>
+
+        @if (!string.IsNullOrEmpty(error) && reviseOpen)
+        {
+            <div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-circle me-1"></i>@error</div>
+        }
+
+        <form asp-action="Revise" asp-route-token="@token" method="post" id="reviseForm" novalidate>
+            <div class="mb-3">
+                <label for="requestedBy" class="form-label fw-semibold">Your name *</label>
+                <input id="requestedBy" name="requestedBy" class="form-control" maxlength="100" minlength="2" required value="@reviseName" autocomplete="name" />
+                <div class="invalid-feedback">Enter your full name.</div>
+            </div>
+            <div class="mb-1">
+                <label for="comments" class="form-label fw-semibold">Changes needed *</label>
+                <textarea id="comments" name="comments" class="form-control" rows="6" maxlength="2000" minlength="10" required
+                          placeholder="e.g. Please move the go-live date to 15 Feb and add training for 10 more users in section 3.">@reviseComments</textarea>
+                <div class="invalid-feedback">Please describe the changes (at least 10 characters).</div>
+            </div>
+            <div class="form-text mb-3"><span id="commentsCount">0</span> / 2000</div>
+            <button type="submit" class="btn btn-warning btn-lg w-100 fw-semibold" id="reviseBtn">
+                <i class="bi bi-send me-1"></i>Send back for revision
+            </button>
+        </form>
+    </section>
+}
+
+@section Scripts {
+@if (!Model.IsSigned)
+{
+<script>
+(function () {
+    const FONTS = ['Great Vibes', 'Dancing Script', 'Allura', 'Satisfy', 'Sacramento'];
+    const MAX_UPLOAD = 2 * 1024 * 1024;
+    const form = document.getElementById('signForm');
+    const nameInput = document.getElementById('signerName');
+    const method = document.getElementById('signatureMethod');
+    const typed = document.getElementById('typedSignature');
+    const options = document.getElementById('sigOptions');
+    const sigError = document.getElementById('sigError');
+    const fileInput = document.getElementById('signatureFile');
+    const preview = document.getElementById('uploadPreview');
+    let selectedFont = null;
+
+    // Switch method with the tabs
+    document.querySelectorAll('[data-method]').forEach(t => t.addEventListener('shown.bs.tab', () => {
+        method.value = t.dataset.method; sigError.textContent = '';
+    }));
+
+    function draw(canvas, font, text) {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        if (!text) return;
+        let size = 84;
+        ctx.font = `${size}px "${font}"`;
+        while (ctx.measureText(text).width > w - 40 && size > 24) { size -= 4; ctx.font = `${size}px "${font}"`; }
+        ctx.fillStyle = '#1e3a8a';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, w / 2, h / 2 + 4);
+    }
+
+    function renderOptions() {
+        const text = nameInput.value.trim();
+        options.innerHTML = '';
+        if (!text) {
+            options.innerHTML = '<div class="col-12 small text-muted">Type your full name above to see signature styles.</div>';
+            typed.value = ''; return;
+        }
+        FONTS.forEach((font, i) => {
+            const col = document.createElement('div');
+            col.className = 'col-6 col-md-4';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sig-option' + (font === selectedFont ? ' selected' : '');
+            btn.setAttribute('role', 'radio');
+            btn.setAttribute('aria-checked', font === selectedFont);
+            btn.setAttribute('aria-label', `Signature style ${i + 1}: ${font}`);
+            const c = document.createElement('canvas');
+            c.width = 600; c.height = 160;
+            btn.appendChild(c);
+            btn.addEventListener('click', () => { selectedFont = font; renderOptions(); });
+            col.appendChild(btn);
+            options.appendChild(col);
+            draw(c, font, text);
+            if (font === selectedFont) typed.value = c.toDataURL('image/png');
+        });
+        if (!selectedFont) typed.value = '';
+    }
+
+    // Wait for the handwriting fonts before drawing.
+    Promise.all(FONTS.map(f => document.fonts.load(`40px "${f}"`))).catch(() => {}).finally(renderOptions);
+    let t; nameInput.addEventListener('input', () => { clearTimeout(t); t = setTimeout(renderOptions, 150); });
+
+    fileInput.addEventListener('change', () => {
+        const f = fileInput.files[0];
+        preview.innerHTML = '<span class="text-muted small">No image selected</span>';
+        sigError.textContent = '';
+        if (!f) return;
+        if (!/\.(png|jpe?g)$/i.test(f.name)) { sigError.textContent = 'Signature must be a PNG or JPG image.'; fileInput.value = ''; return; }
+        if (f.size > MAX_UPLOAD) { sigError.textContent = 'Signature image must be 2 MB or smaller.'; fileInput.value = ''; return; }
+        const img = document.createElement('img'); img.alt = 'Signature preview'; img.src = URL.createObjectURL(f);
+        preview.innerHTML = ''; preview.appendChild(img);
+    });
+
+    // Agree & sign  /  Request changes
+    document.querySelectorAll('.choice').forEach(c => c.addEventListener('click', () => {
+        document.querySelectorAll('.choice').forEach(x => x.setAttribute('aria-pressed', x === c));
+        document.getElementById('sign').classList.toggle('d-none', c.dataset.show !== 'sign');
+        document.getElementById('revise').classList.toggle('d-none', c.dataset.show !== 'revise');
+        document.getElementById(c.dataset.show).scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    const reviseForm = document.getElementById('reviseForm');
+    const comments = document.getElementById('comments');
+    const count = document.getElementById('commentsCount');
+    const updateCount = () => count.textContent = comments.value.length;
+    comments.addEventListener('input', updateCount); updateCount();
+    reviseForm.addEventListener('submit', (e) => {
+        reviseForm.classList.add('was-validated');
+        if (!reviseForm.checkValidity() || comments.value.trim().length < 10) { e.preventDefault(); return; }
+        const b = document.getElementById('reviseBtn');
+        b.disabled = true;
+        b.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Sending…';
+    });
+
+    form.addEventListener('submit', (e) => {
+        sigError.textContent = '';
+        let ok = form.checkValidity();
+        if (method.value === 'Typed' && !typed.value) { sigError.textContent = 'Choose a signature style for your name.'; ok = false; }
+        if (method.value === 'Upload' && !fileInput.files.length) { sigError.textContent = 'Choose a signature image to upload.'; ok = false; }
+        form.classList.add('was-validated');
+        if (!ok) { e.preventDefault(); return; }
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Signing…';
+    });
+})();
+</script>
+}
+}

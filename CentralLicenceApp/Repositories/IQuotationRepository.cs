@@ -14,5 +14,7 @@ namespace CentralLicenceApp.Repositories
         Task<bool> UpdateStatusAsync(int id, string status);
         Task<bool> CancelAsync(int id, string remarks);
         Task<bool> DeleteAsync(int id);
+        /// <summary>Sets or clears the linked Client Scope of Work agreement.</summary>
+        Task<bool> UpdateScopeOfWorkAsync(int id, int? scopeOfWorkId);
     }
 }

@@ -72,6 +72,9 @@ namespace CentralLicenceApp.Models.ViewModels
         [Display(Name = "Terms &amp; Conditions Template")]
         public int? TermsConditionTemplateId { get; set; }
 
+        [Display(Name = "Scope of Work")]
+        public int? ScopeOfWorkId { get; set; }
+
         public List<QuotationLineViewModel> Lines { get; set; } = new();
 
         /// <summary>Selected authorised signatory user IDs (max 3).</summary>

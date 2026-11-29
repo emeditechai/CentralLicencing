@@ -1,0 +1,379 @@
+@model CentralLicenceApp.Models.ViewModels.ClientScopeOfWorkFormViewModel
+@using CentralLicenceApp.Models
+@{
+    var isNew = Model.IsNew;
+    ViewData["Title"] = isNew ? "New Client Scope of Work Agreement" : "Edit Client Scope of Work Agreement";
+    var action = isNew ? "Create" : "Edit";
+    var parties = ViewBag.Parties as List<PartyMaster> ?? new();
+    var signatoryUsers = ViewBag.SignatoryUsers as List<UserMaster> ?? new();
+    var accept = ViewBag.ImageAccept as string ?? ".jpg,.jpeg,.png";
+    var imageTypes = ViewBag.ImageTypes as string ?? "JPG, JPEG or PNG";
+    var max = ClientScopeOfWork.MaxSignatories;
+    var selectedJson = System.Text.Json.JsonSerializer.Serialize(Model.SignatoryUserIds.Where(id => signatoryUsers.Any(u => u.Id == id)));
+}
+
+<div class="d-flex align-items-center gap-3 mb-4">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@ViewData["Title"]</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(isNew ? "Define the scope of work agreed with a client" : "Update agreement details, content, images and signatories")</p>
+    </div>
+    @if (!isNew)
+    {
+        <a asp-action="Print" asp-route-id="@Model.Id" asp-permission="ClientScopeOfWork:Print" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary ms-auto" style="border-radius:8px;" title="Print preview (saved version)">
+            <i class="bi bi-file-earmark-richtext me-1"></i> Print Preview
+        </a>
+    }
+</div>
+
+<form asp-action="@action" asp-route-id="@(isNew ? null : Model.Id)" asp-permission="ClientScopeOfWork:@action" method="post" enctype="multipart/form-data" id="sowForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="AgreementContent" id="contentHidden" />
+
+    @if (ViewBag.PendingRevision is CentralLicenceApp.Models.ScopeOfWorkShare rev)
+    {
+        <div class="alert alert-warning d-flex gap-3 align-items-start" role="status" style="max-width:1000px;">
+            <i class="bi bi-arrow-return-left fs-4" aria-hidden="true"></i>
+            <div>
+                <div class="fw-bold">Changes requested by the client</div>
+                <div class="small mb-1">@rev.RevisionRequestedBy · @rev.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")</div>
+                <div style="white-space:pre-wrap;">@rev.RevisionComments</div>
+                <div class="small mt-2">After saving, you'll be taken to send the revised version for acceptance and signature.</div>
+            </div>
+        </div>
+    }
+
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.83rem;max-width:1000px;"></div>
+    }
+
+    <div class="row g-4" style="max-width:1000px;">
+        <!-- Agreement details -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="AgreementName" class="form-label fw-semibold" style="font-size:.82rem;">Name <span class="text-danger">*</span></label>
+                        <input asp-for="AgreementName" class="form-control" style="border-radius:10px;" maxlength="200" placeholder="e.g. HMS Implementation – Scope of Work" />
+                        <span asp-validation-for="AgreementName" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="PartyId" class="form-label fw-semibold" style="font-size:.82rem;">Client Name <span class="text-danger">*</span></label>
+                        <select asp-for="PartyId" class="form-select" style="border-radius:10px;">
+                            <option value="">-- Select Client --</option>
+                            @foreach (var p in parties)
+                            {
+                                <option value="@p.Id" selected="@(Model.PartyId == p.Id)">@p.PartyName@(p.IsActive ? "" : " (inactive)")</option>
+                            }
+                        </select>
+                        <span asp-validation-for="PartyId" class="text-danger small"></span>
+                        @if (!parties.Any())
+                        {
+                            <div class="text-muted small mt-1"><i class="bi bi-info-circle me-1"></i>No active clients found. Add them in Party Master.</div>
+                        }
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="ImplementationStartDate" class="form-label fw-semibold" style="font-size:.82rem;">Proposed Implementation Start Date</label>
+                        <input asp-for="ImplementationStartDate" type="date" class="form-control" style="border-radius:10px;" />
+                        <span asp-validation-for="ImplementationStartDate" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="ImplementationEndDate" class="form-label fw-semibold" style="font-size:.82rem;">Proposed Implementation End Date</label>
+                        <input asp-for="ImplementationEndDate" type="date" class="form-control" style="border-radius:10px;" />
+                        <span asp-validation-for="ImplementationEndDate" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="GoLiveDate" class="form-label fw-semibold" style="font-size:.82rem;">Proposed Go-Live Date</label>
+                        <input asp-for="GoLiveDate" type="date" class="form-control" style="border-radius:10px;" />
+                        <span asp-validation-for="GoLiveDate" class="text-danger small"></span>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input asp-for="IsActive" class="form-check-input" type="checkbox" />
+                            <label asp-for="IsActive" class="form-check-label fw-semibold" style="font-size:.85rem;"></label>
+                        </div>
+                    </div>
+                </div>
+            </div></div>
+        </div>
+
+        <!-- Content -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <label class="form-label fw-semibold" style="font-size:.82rem;">Scope of Work <span class="text-danger">*</span></label>
+                <div id="quillToolbar" style="border-radius:10px 10px 0 0;border:1px solid #dee2e6;">
+                    <span class="ql-formats">
+                        <select class="ql-header">
+                            <option selected></option>
+                            <option value="1">Heading 1</option>
+                            <option value="2">Heading 2</option>
+                            <option value="3">Heading 3</option>
+                        </select>
+                        <select class="ql-size">
+                            <option value="small"></option>
+                            <option selected></option>
+                            <option value="large"></option>
+                            <option value="huge"></option>
+                        </select>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-bold"></button>
+                        <button class="ql-italic"></button>
+                        <button class="ql-underline"></button>
+                        <button class="ql-strike"></button>
+                    </span>
+                    <span class="ql-formats">
+                        <select class="ql-color"></select>
+                        <select class="ql-background"></select>
+                    </span>
+                    <span class="ql-formats">
+                        <select class="ql-align"></select>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-list" value="ordered"></button>
+                        <button class="ql-list" value="bullet"></button>
+                        <button class="ql-indent" value="-1"></button>
+                        <button class="ql-indent" value="+1"></button>
+                    </span>
+                    <span class="ql-formats">
+                        <button class="ql-link"></button>
+                        <button class="ql-image" title="Insert picture"></button>
+                        <button class="ql-blockquote"></button>
+                        <button class="ql-clean"></button>
+                    </span>
+                </div>
+                <div id="quillEditor" style="border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;min-height:420px;font-size:.9rem;">@Html.Raw(Model.AgreementContent)</div>
+                <div id="imgUploadStatus" class="small mt-1" style="min-height:1.2em;"></div>
+                <span asp-validation-for="AgreementContent" class="text-danger small"></span>
+            </div></div>
+        </div>
+
+        <!-- Header / footer images -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <div class="fw-semibold mb-1" style="font-size:.9rem;color:#1e293b;"><i class="bi bi-images me-1"></i>Header &amp; Footer</div>
+                <p class="text-muted mb-3" style="font-size:.78rem;">Printed on every A4 page: header at the top, footer at the bottom. Use a full-width image (about 2480 px wide). @imageTypes, up to 5 MB.</p>
+                <div class="row g-4">
+                    @foreach (var slot in new[]
+                    {
+                        (Key: "HeaderImage", Label: "Header", Path: Model.HeaderImagePath),
+                        (Key: "FooterImage", Label: "Footer", Path: Model.FooterImagePath)
+                    })
+                    {
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold" style="font-size:.82rem;" for="@(slot.Key)File">@slot.Label</label>
+                            <div class="img-slot mb-2" id="@(slot.Key)Preview">
+                                @if (!string.IsNullOrWhiteSpace(slot.Path))
+                                {
+                                    <img src="@Url.Content(slot.Path)" alt="@slot.Label" />
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">No image</span>
+                                }
+                            </div>
+                            <input type="file" name="@(slot.Key)File" id="@(slot.Key)File" class="form-control form-control-sm img-input" data-preview="@(slot.Key)Preview"
+                                   accept="@accept" style="border-radius:8px;" />
+                            <span class="text-danger small" data-valmsg-for="@(slot.Key)File" data-valmsg-replace="true"></span>
+                            @if (!string.IsNullOrWhiteSpace(slot.Path))
+                            {
+                                <div class="form-check mt-1">
+                                    <input class="form-check-input" type="checkbox" name="Remove@(slot.Key)" value="true" id="Remove@(slot.Key)" />
+                                    <label class="form-check-label small" for="Remove@(slot.Key)">Remove current @slot.Label.ToLower()</label>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div></div>
+        </div>
+
+        <!-- Signatories (same as Quotation) -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <label class="form-label fw-semibold" style="font-size:.82rem;">Authorised Signatory <span style="color:#9ca3af;font-size:.75rem;">(max @max — core members with digital signature)</span></label>
+                @if (!signatoryUsers.Any())
+                {
+                    <div class="text-muted" style="font-size:.82rem;"><i class="bi bi-info-circle me-1"></i>No core members with a digital signature found. Upload signatures via User Master.</div>
+                }
+                else
+                {
+                    <div class="position-relative">
+                        <button type="button" class="form-control text-start d-flex justify-content-between align-items-center" style="border-radius:10px;background:#fff;" id="signatoryBtn" aria-haspopup="true" aria-expanded="false">
+                            <span id="signatoryLabel">-- Select Signatories --</span>
+                            <i class="bi bi-chevron-down" style="font-size:.75rem;"></i>
+                        </button>
+                        <div id="signatoryMenu" class="dropdown-menu w-100 p-2" style="display:none;max-height:240px;overflow-y:auto;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.12);">
+                            @foreach (var u in signatoryUsers)
+                            {
+                                var displayName = string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName;
+                                <label class="dropdown-item d-flex align-items-center gap-2 py-2" style="cursor:pointer;border-radius:6px;">
+                                    <input type="checkbox" value="@u.Id" data-name="@displayName" class="sig-check form-check-input" style="margin:0;" />
+                                    <span style="font-size:.88rem;">@displayName</span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                    <div id="signatoryHidden"></div>
+                    <div id="signatoryChips" class="d-flex flex-wrap gap-1 mt-2"></div>
+                    <div class="text-muted mt-1" style="font-size:.78rem;">Select up to @max. Order of selection determines Left → Middle → Right position on print.</div>
+                }
+                <span class="text-danger small" data-valmsg-for="SignatoryUserIds" data-valmsg-replace="true"></span>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mt-4">
+        <button type="submit" class="btn text-white px-4" style="background:#180a3c;border:none;border-radius:10px;">
+            <i class="bi bi-check2-circle me-1"></i> @(isNew ? "Save Agreement" : "Save Changes")
+        </button>
+        <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;">Cancel</a>
+    </div>
+</form>
+
+@section HeadExtra {
+    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+    <style>
+        .img-slot{border:1px dashed #cbd5e1;border-radius:10px;min-height:70px;display:flex;align-items:center;justify-content:center;padding:6px;background:#f8fafc;}
+        .img-slot img{max-width:100%;max-height:110px;object-fit:contain;}
+        #quillEditor .ql-editor img{max-width:100%;height:auto;}
+    </style>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <script>
+    (function () {
+        const MAX_SIGNATORIES = @max;
+        const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+        const ACCEPT = '@accept';
+        const ALLOWED_EXT = ACCEPT.split(',');
+        const token = document.querySelector('#sowForm input[name="__RequestVerificationToken"]').value;
+        const status = document.getElementById('imgUploadStatus');
+
+        function extOk(file) {
+            const dot = file.name.lastIndexOf('.');
+            return dot >= 0 && ALLOWED_EXT.includes(file.name.substring(dot).toLowerCase());
+        }
+
+        // ── Rich text: pictures are uploaded to the server, not embedded as base64 ──
+        const quill = new Quill('#quillEditor', {
+            theme: 'snow',
+            modules: { toolbar: { container: '#quillToolbar', handlers: { image: pickImage } } },
+            placeholder: 'Describe the scope of work, deliverables, responsibilities…'
+        });
+
+        function pickImage() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = ACCEPT;
+            input.onchange = () => input.files[0] && uploadImage(input.files[0]);
+            input.click();
+        }
+
+        async function uploadImage(file) {
+            if (!extOk(file)) { setStatus('Only @imageTypes images are allowed.', true); return; }
+            if (file.size > MAX_IMAGE_BYTES) { setStatus('Image must be 5 MB or smaller.', true); return; }
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('__RequestVerificationToken', token);
+            setStatus('Uploading picture…', false);
+            try {
+                const res = await fetch('@Url.Action("UploadImage")', { method: 'POST', body: fd, credentials: 'same-origin' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.url) { setStatus(data.error || data.message || 'Picture upload failed.', true); return; }
+                const range = quill.getSelection(true);
+                quill.insertEmbed(range ? range.index : quill.getLength(), 'image', data.url, 'user');
+                setStatus('', false);
+            } catch {
+                setStatus('Picture upload failed. Check your connection and try again.', true);
+            }
+        }
+
+        function setStatus(text, isError) {
+            status.textContent = text;
+            status.className = 'small mt-1 ' + (isError ? 'text-danger' : 'text-muted');
+        }
+
+        document.getElementById('sowForm').addEventListener('submit', function () {
+            const hasImage = !!quill.root.querySelector('img');
+            document.getElementById('contentHidden').value =
+                (quill.getText().trim().length === 0 && !hasImage) ? '' : quill.getSemanticHTML();
+        });
+
+        // ── Header / footer preview ──
+        document.querySelectorAll('.img-input').forEach(function (input) {
+            input.addEventListener('change', function () {
+                const box = document.getElementById(input.dataset.preview);
+                const file = input.files[0];
+                if (!file) return;
+                if (!extOk(file)) { alert('Only @imageTypes images are allowed.'); input.value = ''; return; }
+                if (file.size > MAX_IMAGE_BYTES) { alert('Image must be 5 MB or smaller.'); input.value = ''; return; }
+                box.innerHTML = '';
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                img.alt = 'Preview';
+                box.appendChild(img);
+            });
+        });
+
+        // ── Signatories: keep selection order (= print order, left → right) ──
+        const menu = document.getElementById('signatoryMenu');
+        const btn  = document.getElementById('signatoryBtn');
+        if (!menu) return;
+        let selected = @Html.Raw(selectedJson);
+
+        btn.addEventListener('click', function () {
+            const open = menu.style.display === 'none';
+            menu.style.display = open ? 'block' : 'none';
+            btn.setAttribute('aria-expanded', open);
+        });
+        document.addEventListener('click', function (e) {
+            if (!btn.contains(e.target) && !menu.contains(e.target)) { menu.style.display = 'none'; btn.setAttribute('aria-expanded', 'false'); }
+        });
+
+        const checks = Array.from(document.querySelectorAll('.sig-check'));
+        checks.forEach(function (cb) {
+            cb.checked = selected.includes(+cb.value);
+            cb.addEventListener('change', function () {
+                const id = +cb.value;
+                if (cb.checked && !selected.includes(id)) selected.push(id);
+                if (!cb.checked) selected = selected.filter(x => x !== id);
+                render();
+            });
+        });
+
+        function nameOf(id) { const cb = checks.find(c => +c.value === id); return cb ? cb.dataset.name : ''; }
+
+        function render() {
+            checks.forEach(function (cb) {
+                cb.disabled = !cb.checked && selected.length >= MAX_SIGNATORIES;
+                cb.closest('label').style.opacity = cb.disabled ? '0.45' : '1';
+            });
+            document.getElementById('signatoryLabel').textContent =
+                selected.length === 0 ? '-- Select Signatories --' : selected.map(nameOf).join(', ');
+
+            const hidden = document.getElementById('signatoryHidden');
+            hidden.innerHTML = '';
+            const chips = document.getElementById('signatoryChips');
+            chips.innerHTML = '';
+            const positions = selected.length === 1 ? ['Right'] : selected.length === 2 ? ['Left', 'Right'] : ['Left', 'Middle', 'Right'];
+            selected.forEach(function (id, i) {
+                const h = document.createElement('input');
+                h.type = 'hidden'; h.name = 'SignatoryUserIds'; h.value = id;
+                hidden.appendChild(h);
+
+                const chip = document.createElement('span');
+                chip.className = 'badge rounded-pill';
+                chip.style.cssText = 'background:#ede9fe;color:#6d28d9;font-size:.78rem;padding:4px 10px;';
+                chip.textContent = positions[i] + ': ' + nameOf(id);
+                chips.appendChild(chip);
+            });
+        }
+        render();
+    })();
+    </script>
+}

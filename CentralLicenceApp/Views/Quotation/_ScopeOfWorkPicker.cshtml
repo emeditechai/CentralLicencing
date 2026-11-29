@@ -1,0 +1,101 @@
+@model CentralLicenceApp.Models.ViewModels.QuotationFormViewModel
+@{
+    // Options are loaded on the server for the selected client (see QuotationController.LoadScopeOfWorksAsync).
+    var scopeOfWorks = ViewBag.ScopeOfWorks as List<CentralLicenceApp.Models.ScopeOfWorkOption> ?? new();
+}
+<div class="col-md-6">
+    <div class="card">
+        <div class="card-body">
+            <label asp-for="ScopeOfWorkId" class="form-label fw-semibold" style="font-size:.82rem;">Scope of Work</label>
+            <div class="d-flex gap-2 align-items-center">
+                <select asp-for="ScopeOfWorkId" id="sowSelect" class="form-select" style="border-radius:10px;"
+                        data-options-url="@Url.Action("ScopeOfWorkOptions", "Quotation")"
+                        data-print-url="@Url.Action("Print", "ClientScopeOfWork", new { id = "__ID__" })">
+                    <option value="">@(Model.PartyId > 0 ? "-- None --" : "-- Select a party first --")</option>
+                    @foreach (var s in scopeOfWorks)
+                    {
+                        <option value="@s.Id" selected="@(Model.ScopeOfWorkId == s.Id)">@s.AgreementName@(s.IsActive ? "" : " (inactive)")</option>
+                    }
+                </select>
+                <a id="sowPreview" href="#" target="_blank" rel="noopener" class="btn btn-outline-secondary flex-shrink-0 disabled" style="border-radius:10px;"
+                   title="Print preview of the selected scope of work" aria-label="Preview scope of work" aria-disabled="true">
+                    <i class="bi bi-eye"></i>
+                </a>
+            </div>
+            <div id="sowHint" class="text-muted mt-1" style="font-size:.78rem;">
+                @if (Model.PartyId > 0 && !scopeOfWorks.Any())
+                {
+                    <text>No scope of work agreements for this party yet. Create one under Business Unit › Client Scope of Work Agreement.</text>
+                }
+                else
+                {
+                    <text>Only agreements for the selected party are listed.</text>
+                }
+            </div>
+            <span asp-validation-for="ScopeOfWorkId" class="text-danger small"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const select = document.getElementById('sowSelect');
+    const party = document.getElementById('PartyId');
+    const preview = document.getElementById('sowPreview');
+    const hint = document.getElementById('sowHint');
+    if (!select || !party) return;
+
+    function syncPreview() {
+        const id = select.value;
+        preview.href = id ? select.dataset.printUrl.replace('__ID__', encodeURIComponent(id)) : '#';
+        preview.classList.toggle('disabled', !id);
+        preview.setAttribute('aria-disabled', !id);
+    }
+
+    async function reload() {
+        const partyId = party.value;
+        const previous = select.value;
+        select.innerHTML = '';
+        const none = document.createElement('option');
+        none.value = '';
+        if (!partyId) {
+            none.textContent = '-- Select a party first --';
+            select.appendChild(none);
+            hint.textContent = 'Only agreements for the selected party are listed.';
+            syncPreview();
+            return;
+        }
+        none.textContent = 'Loading…';
+        select.appendChild(none);
+        select.disabled = true;
+        try {
+            const url = select.dataset.optionsUrl + '?partyId=' + encodeURIComponent(partyId)
+                      + (previous ? '&includeId=' + encodeURIComponent(previous) : '');
+            const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+            const items = res.ok ? await res.json() : [];
+            none.textContent = '-- None --';
+            items.forEach(function (it) {
+                const o = document.createElement('option');
+                o.value = it.id;
+                o.textContent = it.name + (it.active ? '' : ' (inactive)');
+                if (String(it.id) === previous) o.selected = true;
+                select.appendChild(o);
+            });
+            hint.textContent = items.length
+                ? 'Only agreements for the selected party are listed.'
+                : 'No scope of work agreements for this party yet. Create one under Business Unit › Client Scope of Work Agreement.';
+            if (!res.ok) hint.textContent = 'Could not load scope of work agreements. Try selecting the party again.';
+        } catch {
+            none.textContent = '-- None --';
+            hint.textContent = 'Could not load scope of work agreements. Check your connection and try again.';
+        } finally {
+            select.disabled = false;
+            syncPreview();
+        }
+    }
+
+    party.addEventListener('change', reload);
+    select.addEventListener('change', syncPreview);
+    syncPreview();
+})();
+</script>

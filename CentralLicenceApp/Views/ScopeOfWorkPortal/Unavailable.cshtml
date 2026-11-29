@@ -1,0 +1,27 @@
+@{
+    var reason = ViewBag.Reason as string;
+    ViewData["Title"] = reason == "revision" ? "Changes requested" : "Link unavailable";
+    var share = ViewBag.Share as CentralLicenceApp.Models.ScopeOfWorkShare;
+    var justSent = ViewBag.JustSent is true;
+    var (icon, heading, text) = reason switch
+    {
+        "revision" => ("bi-chat-square-text", justSent ? "Thank you — your comments were sent" : "Changes requested",
+                       "We have shared your comments with the team. You will receive an updated Scope of Work by email and WhatsApp to review and sign."),
+        "expired" => ("bi-hourglass-bottom", "This link has expired", "Please ask the sender to share the Scope of Work again."),
+        "revoked" => ("bi-x-octagon", "This link is no longer active", "A newer version may have been sent to you. Please use the latest link, or contact the sender."),
+        _         => ("bi-link-45deg", "Link not found", "Please check that you opened the complete link from your email or WhatsApp message."),
+    };
+}
+<div class="portal-card p-5 text-center mx-auto" style="max-width:520px;">
+    <i class="bi @icon text-secondary" style="font-size:2.6rem;" aria-hidden="true"></i>
+    <h1 class="h4 fw-bold mt-3">@heading</h1>
+    <p class="text-muted mb-0">@text</p>
+    @* Comments are shown only right after submitting (same browser), never to someone who just has the link. *@
+    @if (reason == "revision" && justSent && share != null)
+    {
+        <div class="text-start mt-4 p-3 rounded-3" style="background:#fffbeb;border-left:4px solid #f59e0b;">
+            <div class="small text-muted mb-1">Your comments · @share.RevisionRequestedBy · @share.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")</div>
+            <div style="white-space:pre-wrap;">@share.RevisionComments</div>
+        </div>
+    }
+</div>
