@@ -12,28 +12,22 @@
 <head>
     <meta charset="utf-8" />
     <title>@Model.LetterName</title>
-    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" />
+    <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocumentStyles.cshtml" />
     <style>
         *{margin:0;padding:0;box-sizing:border-box;}
         body{font-family:'Segoe UI',Arial,sans-serif;font-size:11.5px;color:#1a1a2e;background:#fff;}
         .page{width:210mm;min-height:297mm;margin:0 auto;background:#fff;display:flex;flex-direction:column;position:relative;}
 
         /* Repeating frame: thead = letter head, tfoot = room for the footer, on every printed page */
-        .frame{width:100%;border-collapse:collapse;flex:1;}
+        /* table-layout:fixed: wide pasted content can never stretch the page beyond A4 */
+        .frame{width:100%;border-collapse:collapse;flex:1;table-layout:fixed;}
         .frame > thead > tr > td, .frame > tfoot > tr > td, .frame > tbody > tr > td{padding:0;border:none;vertical-align:top;}
         .head-img{display:block;width:100%;max-height:42mm;object-fit:contain;}
         .head-gap{height:6mm;}
         .head-none{height:14mm;}
-        .content{padding:0 16mm;}
+        .content{padding:0 18mm;width:100%;max-width:210mm;overflow-wrap:break-word;}
 
         /* Quill output */
-        .letter.ql-editor{padding:0;height:auto;overflow:visible;font-size:11.5px;line-height:1.6;white-space:normal;}
-        .letter.ql-editor img{max-width:100%;height:auto;}
-        .letter.ql-editor p{margin:0 0 4px;}
-        .letter.ql-editor h1{font-size:18px;margin:6px 0;}
-        .letter.ql-editor h2{font-size:15px;margin:6px 0;}
-        .letter.ql-editor h3{font-size:13px;margin:6px 0;}
-        .letter.ql-editor li{page-break-inside:avoid;break-inside:avoid;}
 
         /* Signatures – after the letter, never split across pages */
         .sig-row{display:flex;gap:10mm;margin-top:14mm;page-break-inside:avoid;break-inside:avoid;}
@@ -98,7 +92,8 @@
         <tbody>
             <tr><td>
                 <div class="content">
-                    <div class="ql-snow"><div class="letter ql-editor">@Html.Raw(Model.LetterContent)</div></div>
+                    @* ForPrint: non-breaking spaces → spaces and fixed widths removed, so pasted text wraps inside the page. *@
+                    <div class="sow-doc"><div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(Model.LetterContent))</div></div>
 
                     @if (sigs.Any())
                     {
