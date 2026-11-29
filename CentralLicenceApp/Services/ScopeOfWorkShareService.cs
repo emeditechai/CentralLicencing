@@ -196,7 +196,7 @@ namespace CentralLicenceApp.Services
                     : $"{B(company)} has shared {DocsWa()} with you for review and signature.";
                 var text = WaCard(company,
                     $"Dear {recipientName},\n\n{intro}\n\n" +
-                    $"👉 *Review & Sign*\n{link}\n\n" +
+                    $"👉 *Review & Sign* (tap the link):\n\n{link}\n\n" +
                     $"🔒 For your security, a one-time code (OTP) will be sent to your email and WhatsApp when you open the link.\n" +
                     $"📅 Link valid until {B(expires)}");
                 var wa = await _whatsApp.SendTextMessageAsync(share.RecipientMobile, text, ModuleCode, id, sentBy: sentByName);
@@ -462,11 +462,11 @@ namespace CentralLicenceApp.Services
 
         // ── Helpers ────────────────────────────────────────────────────────
 
-        private static string NewToken()
-        {
-            var bytes = RandomNumberGenerator.GetBytes(32);
-            return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        }
+        /// <summary>
+        /// 256-bit random link code, letters and digits only (64 hex chars). No '_', '-' or '~': WhatsApp treats
+        /// those as formatting markers, which can stop the link from being tappable.
+        /// </summary>
+        private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
         public string HashToken(string token) => Sha256Hex(token);
 
@@ -507,7 +507,7 @@ namespace CentralLicenceApp.Services
 
         // ── WhatsApp layout (WhatsApp shows plain text with *bold*, _italic_, emoji and clickable links; no HTML or buttons) ──
 
-        private const string WaRule = "━━━━━━━━━━━━━━━━━━";
+        private const string WaRule = "━━━━━━━━━━━━";   // short enough not to wrap on a phone
 
         /// <summary>Same look as the email: company header, body, automated-message footer.</summary>
         private static string WaCard(string company, string body) =>
