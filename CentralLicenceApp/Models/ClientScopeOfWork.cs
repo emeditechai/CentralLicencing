@@ -20,6 +20,33 @@ namespace CentralLicenceApp.Models
         public string AgreementContent { get; set; } = string.Empty;
         public string? HeaderImagePath { get; set; }
         public string? FooterImagePath { get; set; }
+
+        // Header / footer size on the A4 page (see ImageSize)
+        public int? HeaderWidthPct { get; set; }
+        public int? HeaderHeightMm { get; set; }
+        public bool HeaderStretch { get; set; }
+        public int? FooterWidthPct { get; set; }
+        public int? FooterHeightMm { get; set; }
+        public bool FooterStretch { get; set; }
+
+        /// <summary>Inline CSS for the header image (print, PDF and client portal).</summary>
+        public string HeaderImgStyle => ImageSize.Css(HeaderWidthPct, HeaderHeightMm, HeaderStretch, ImageSize.HeaderMaxAutoMm);
+        /// <summary>Inline CSS for the footer image.</summary>
+        public string FooterImgStyle => ImageSize.Css(FooterWidthPct, FooterHeightMm, FooterStretch, ImageSize.FooterMaxAutoMm);
+        /// <summary>Space kept at the bottom of every printed page for the footer.</summary>
+        /// <summary>
+        /// Space kept at the bottom of every printed page for the footer. With automatic height the real height
+        /// depends on the image, so a safe default is used; set a height in mm for an exact fit.
+        /// </summary>
+        public int FooterReserveMm => (FooterHeightMm ?? ImageSize.FooterMaxAutoMm) + 6;
+
+        /// <summary>Optional watermark text across the body of every page.</summary>
+        public string? WatermarkText { get; set; }
+        /// <summary>Watermark opacity in % (5–40; null = 12).</summary>
+        public int? WatermarkOpacity { get; set; }
+        /// <summary>CSS background for the document body (empty when there is no watermark).</summary>
+        public string WatermarkCss => Watermark.Css(WatermarkText, WatermarkOpacity);
+
         public bool IsActive { get; set; } = true;
         public int? CreatedBy { get; set; }
         public DateTime CreatedAt { get; set; }
@@ -39,6 +66,49 @@ namespace CentralLicenceApp.Models
         public string? PartyGSTINNo { get; set; }
         public string? CreatedByName { get; set; }
         public string? UpdatedByName { get; set; }
+    }
+
+    /// <summary>Header/footer image sizing rules (width % of the page, height in mm).</summary>
+    public static class ImageSize
+    {
+        public const int MinWidthPct = 20, MaxWidthPct = 100;
+        public const int MinHeightMm = 5, MaxHeaderHeightMm = 80, MaxFooterHeightMm = 50;
+        public const int HeaderMaxAutoMm = 42, FooterMaxAutoMm = 24;
+
+        public static string Css(int? widthPct, int? heightMm, bool stretch, int maxAutoMm)
+        {
+            var w = Math.Clamp(widthPct ?? 100, MinWidthPct, MaxWidthPct);
+            // Automatic height follows the width (no cap), so 100% really reaches both page edges.
+            var h = heightMm.HasValue ? $"height:{heightMm.Value}mm;max-height:none;" : "height:auto;max-height:none;";
+            var fit = heightMm.HasValue && stretch ? "fill" : "contain";
+            return $"display:block;width:{w}%;max-width:none;{h}object-fit:{fit};margin-left:auto;margin-right:auto;";
+        }
+    }
+
+    /// <summary>
+    /// Watermark as a repeating background: one A4-proportioned tile (210×297) with the text rotated
+    /// diagonally in its centre, scaled to the body width — so it shows once per page height on screen,
+    /// in print and in the PDF (backgrounds are printed), behind the text.
+    /// </summary>
+    public static class Watermark
+    {
+        public const int MaxLength = 60, MinOpacity = 5, MaxOpacity = 40, DefaultOpacity = 12;
+
+        public static string Css(string? text, int? opacityPct)
+        {
+            text = text?.Trim();
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            var op = Math.Clamp(opacityPct ?? DefaultOpacity, MinOpacity, MaxOpacity) / 100.0;
+            var fs = Math.Clamp(330.0 / Math.Max(text.Length, 4), 8, 40);    // longer text → smaller font; whole text stays inside the page
+            var svg =
+                "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297' width='210' height='297'>" +
+                "<text x='105' y='148.5' text-anchor='middle' dominant-baseline='middle' transform='rotate(-35 105 148.5)' " +
+                $"font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='{fs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}' " +
+                $"fill='#475569' fill-opacity='{op.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}'>" +
+                System.Security.SecurityElement.Escape(text) + "</text></svg>";
+            var uri = "data:image/svg+xml;charset=utf-8," + Uri.EscapeDataString(svg);
+            return $"background-image:url(\"{uri}\");background-repeat:repeat-y;background-size:100% auto;background-position:center top;";
+        }
     }
 
     /// <summary>Light row for the Scope of Work dropdown on quotations.</summary>
@@ -101,7 +171,24 @@ namespace CentralLicenceApp.Models.ViewModels
 
         /// <summary>New agreement started as a copy of this one (header/footer images are duplicated on save).</summary>
         public int? CopyFromId { get; set; }
+
+        [Range(ImageSize.MinWidthPct, ImageSize.MaxWidthPct, ErrorMessage = "Header width must be 20–100%")]
+        public int? HeaderWidthPct { get; set; } = 100;
+        [Range(ImageSize.MinHeightMm, ImageSize.MaxHeaderHeightMm, ErrorMessage = "Header height must be 5–80 mm (leave empty for automatic)")]
+        public int? HeaderHeightMm { get; set; }
+        public bool HeaderStretch { get; set; }
+        [Range(ImageSize.MinWidthPct, ImageSize.MaxWidthPct, ErrorMessage = "Footer width must be 20–100%")]
+        public int? FooterWidthPct { get; set; } = 100;
+        [Range(ImageSize.MinHeightMm, ImageSize.MaxFooterHeightMm, ErrorMessage = "Footer height must be 5–50 mm (leave empty for automatic)")]
+        public int? FooterHeightMm { get; set; }
+        public bool FooterStretch { get; set; }
         public bool RemoveFooterImage { get; set; }
+
+        [StringLength(Watermark.MaxLength, ErrorMessage = "Watermark can be at most 60 characters")]
+        [Display(Name = "Watermark text")]
+        public string? WatermarkText { get; set; }
+        [Range(Watermark.MinOpacity, Watermark.MaxOpacity, ErrorMessage = "Watermark opacity must be 5–40%")]
+        public int? WatermarkOpacity { get; set; } = Watermark.DefaultOpacity;
 
         public bool IsNew => Id == 0;
     }

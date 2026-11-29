@@ -224,6 +224,14 @@ namespace CentralLicenceApp.Controllers
                 vm.SignatoryUserIds  = src.SignatoryUserIds;
                 vm.HeaderImagePath   = src.HeaderImagePath;   // preview only; the file is duplicated on save
                 vm.FooterImagePath   = src.FooterImagePath;
+                vm.HeaderWidthPct    = src.HeaderWidthPct ?? 100;
+                vm.HeaderHeightMm    = src.HeaderHeightMm;
+                vm.HeaderStretch     = src.HeaderStretch;
+                vm.FooterWidthPct    = src.FooterWidthPct ?? 100;
+                vm.FooterHeightMm    = src.FooterHeightMm;
+                vm.FooterStretch     = src.FooterStretch;
+                vm.WatermarkText     = src.WatermarkText;
+                vm.WatermarkOpacity  = src.WatermarkOpacity ?? Watermark.DefaultOpacity;
                 vm.PartyId         ??= src.PartyId;
                 ViewBag.CopiedFrom   = $"{src.AgreementName} – {src.PartyName}";
             }
@@ -305,7 +313,15 @@ namespace CentralLicenceApp.Controllers
                 IsActive                = sow.IsActive,
                 SignatoryUserIds        = sow.SignatoryUserIds,
                 HeaderImagePath         = sow.HeaderImagePath,
-                FooterImagePath         = sow.FooterImagePath
+                FooterImagePath         = sow.FooterImagePath,
+                HeaderWidthPct          = sow.HeaderWidthPct ?? 100,
+                HeaderHeightMm          = sow.HeaderHeightMm,
+                HeaderStretch           = sow.HeaderStretch,
+                FooterWidthPct          = sow.FooterWidthPct ?? 100,
+                FooterHeightMm          = sow.FooterHeightMm,
+                FooterStretch           = sow.FooterStretch,
+                WatermarkText           = sow.WatermarkText,
+                WatermarkOpacity        = sow.WatermarkOpacity ?? Watermark.DefaultOpacity
             });
         }
 
@@ -402,7 +418,15 @@ namespace CentralLicenceApp.Controllers
             GoLiveDate              = vm.GoLiveDate?.Date,
             AgreementContent        = vm.AgreementContent!.Trim(),
             IsActive                = vm.IsActive,
-            SignatoryUserIds        = vm.SignatoryUserIds
+            SignatoryUserIds        = vm.SignatoryUserIds,
+            HeaderWidthPct          = vm.HeaderWidthPct is null or 100 ? null : vm.HeaderWidthPct,
+            HeaderHeightMm          = vm.HeaderHeightMm,
+            HeaderStretch           = vm.HeaderHeightMm.HasValue && vm.HeaderStretch,
+            FooterWidthPct          = vm.FooterWidthPct is null or 100 ? null : vm.FooterWidthPct,
+            FooterHeightMm          = vm.FooterHeightMm,
+            FooterStretch           = vm.FooterHeightMm.HasValue && vm.FooterStretch,
+            WatermarkText           = string.IsNullOrWhiteSpace(vm.WatermarkText) ? null : vm.WatermarkText.Trim(),
+            WatermarkOpacity        = string.IsNullOrWhiteSpace(vm.WatermarkText) ? null : vm.WatermarkOpacity
         };
 
         /// <summary>Active clients, plus the current one when editing (even if it was deactivated).</summary>

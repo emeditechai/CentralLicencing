@@ -65,11 +65,11 @@ else
 }
 
 <article class="paper mb-4" aria-label="Scope of Work document">
-    @if (hasHead) { <img class="head-img" src="@Url.Content(Model.Sow.HeaderImagePath!)" alt="" /> }
+    @if (hasHead) { <img class="head-img" src="@Url.Content(Model.Sow.HeaderImagePath!)" alt="" style="@Model.Sow.HeaderImgStyle" /> }
     <div class="content">
         <partial name="~/Views/ClientScopeOfWork/_ScopeOfWorkDocument.cshtml" model="Model" />
     </div>
-    @if (hasFooter) { <img class="foot-img" src="@Url.Content(Model.Sow.FooterImagePath!)" alt="" /> }
+    @if (hasFooter) { <img class="foot-img" src="@Url.Content(Model.Sow.FooterImagePath!)" alt="" style="@Model.Sow.FooterImgStyle" /> }
 </article>
 
 @if (!Model.IsSigned)

@@ -194,13 +194,14 @@
                 <div class="row g-4">
                     @foreach (var slot in new[]
                     {
-                        (Key: "HeaderImage", Label: "Header", Path: Model.HeaderImagePath),
-                        (Key: "FooterImage", Label: "Footer", Path: Model.FooterImagePath)
+                        (Key: "HeaderImage", Label: "Header", Path: Model.HeaderImagePath, P: "Header", W: Model.HeaderWidthPct ?? 100, H: Model.HeaderHeightMm, S: Model.HeaderStretch, MaxH: ImageSize.MaxHeaderHeightMm, AutoH: ImageSize.HeaderMaxAutoMm),
+                        (Key: "FooterImage", Label: "Footer", Path: Model.FooterImagePath, P: "Footer", W: Model.FooterWidthPct ?? 100, H: Model.FooterHeightMm, S: Model.FooterStretch, MaxH: ImageSize.MaxFooterHeightMm, AutoH: ImageSize.FooterMaxAutoMm)
                     })
                     {
                         <div class="col-md-6">
                             <label class="form-label fw-semibold" style="font-size:.82rem;" for="@(slot.Key)File">@slot.Label</label>
-                            <div class="img-slot mb-2" id="@(slot.Key)Preview">
+                            @* Preview drawn to A4 scale: the strip is the full page width (210 mm). *@
+                            <div class="img-slot a4-strip mb-2" id="@(slot.Key)Preview" data-size="@slot.P" data-auto-h="@slot.AutoH" title="Preview at A4 scale (page width)">
                                 @if (!string.IsNullOrWhiteSpace(slot.Path))
                                 {
                                     <img src="@Url.Content(slot.Path)" alt="@slot.Label" />
@@ -220,8 +221,57 @@
                                     <label class="form-check-label small" for="Remove@(slot.Key)">Remove current @slot.Label.ToLower()</label>
                                 </div>
                             }
+
+                            <div class="size-box mt-2 p-2 rounded-3" data-size-box="@slot.P">
+                                <div class="small fw-semibold mb-1"><i class="bi bi-aspect-ratio me-1"></i>@slot.Label size on the page</div>
+                                <label class="small text-muted d-block" for="@(slot.P)WidthPct">Width: <strong><span id="@(slot.P)WidthOut">@slot.W</span>%</strong> of page width</label>
+                                <div class="d-flex gap-2 align-items-center">
+                                    <input type="range" class="form-range" min="@ImageSize.MinWidthPct" max="@ImageSize.MaxWidthPct" step="1" value="@slot.W" id="@(slot.P)WidthRange" aria-label="@slot.Label width percent" />
+                                    <input type="number" class="form-control form-control-sm" style="width:80px;" min="@ImageSize.MinWidthPct" max="@ImageSize.MaxWidthPct"
+                                           name="@(slot.P)WidthPct" id="@(slot.P)WidthPct" value="@slot.W" />
+                                </div>
+                                <div class="d-flex flex-wrap gap-3 align-items-end mt-2">
+                                    <div>
+                                        <label class="small text-muted d-block" for="@(slot.P)HeightMm">Height (mm)</label>
+                                        <input type="number" class="form-control form-control-sm" style="width:110px;" min="@ImageSize.MinHeightMm" max="@slot.MaxH"
+                                               name="@(slot.P)HeightMm" id="@(slot.P)HeightMm" value="@slot.H" placeholder="Auto" />
+                                    </div>
+                                    <div class="form-check mb-1">
+                                        <input class="form-check-input" type="checkbox" name="@(slot.P)Stretch" value="true" id="@(slot.P)Stretch" @(slot.S ? "checked" : "") />
+                                        <label class="form-check-label small" for="@(slot.P)Stretch">Stretch to fill</label>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-link px-0" data-reset-size="@slot.P">Reset</button>
+                                </div>
+                                <div class="small text-muted mt-1">Height empty = automatic: follows the width and keeps proportions (100% = edge to edge). Set a height to fix it; tick “Stretch” to fill that exact box.@(slot.P == "Footer" ? " Tip: for footers, setting a height gives the most accurate page fit." : "")</div>
+                                <span class="text-danger small" data-valmsg-for="@(slot.P)WidthPct" data-valmsg-replace="true"></span>
+                                <span class="text-danger small" data-valmsg-for="@(slot.P)HeightMm" data-valmsg-replace="true"></span>
+                            </div>
                         </div>
                     }
+                </div>
+            </div></div>
+        </div>
+
+        <!-- Optional watermark -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-4">
+                <div class="fw-semibold mb-1" style="font-size:.9rem;color:#1e293b;"><i class="bi bi-droplet-half me-1"></i>Watermark <span class="text-muted fw-normal small">(optional)</span></div>
+                <p class="text-muted mb-3" style="font-size:.78rem;">Printed diagonally across the body of every page, behind the text — e.g. DRAFT, CONFIDENTIAL or the client name. Leave empty for no watermark.</p>
+                <div class="row g-3 align-items-start">
+                    <div class="col-md-6">
+                        <label asp-for="WatermarkText" class="form-label small fw-semibold"></label>
+                        <input asp-for="WatermarkText" class="form-control" maxlength="@Watermark.MaxLength" placeholder="e.g. CONFIDENTIAL" style="border-radius:10px;" />
+                        <span asp-validation-for="WatermarkText" class="text-danger small"></span>
+                        <label class="form-label small fw-semibold mt-3" for="WatermarkOpacity">Opacity: <span id="wmOpacityOut">@(Model.WatermarkOpacity ?? Watermark.DefaultOpacity)</span>%</label>
+                        <input type="range" class="form-range" asp-for="WatermarkOpacity" min="@Watermark.MinOpacity" max="@Watermark.MaxOpacity" step="1" />
+                        <span asp-validation-for="WatermarkOpacity" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small text-muted mb-1">Preview (one page)</div>
+                        <div id="wmPreview" class="wm-preview" aria-hidden="true">
+                            <div class="wm-lines"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                        </div>
+                    </div>
                 </div>
             </div></div>
         </div>
@@ -274,6 +324,13 @@
     <style>
         .img-slot{border:1px dashed #cbd5e1;border-radius:10px;min-height:70px;display:flex;align-items:center;justify-content:center;padding:6px;background:#f8fafc;}
         .img-slot img{max-width:100%;max-height:110px;object-fit:contain;}
+        .a4-strip{display:block;min-height:0;padding:8px 0;background:#fff;border-style:solid;}
+        .a4-strip img{max-height:none;}
+        .a4-strip > span{display:block;text-align:center;padding:18px 0;}
+        .size-box{background:#f8fafc;border:1px solid #e2e8f0;}
+        .wm-preview{width:150px;aspect-ratio:210/297;border:1px solid #cbd5e1;border-radius:4px;background:#fff;background-size:100% auto;background-repeat:no-repeat;padding:14px 12px;box-shadow:0 2px 8px rgba(0,0,0,.06);}
+        .wm-lines span{display:block;height:4px;background:#e2e8f0;border-radius:2px;margin-bottom:9px;}
+        .wm-lines span:nth-child(3n){width:70%;}
         #quillEditor .ql-editor img{max-width:100%;height:auto;}
     </style>
 }
@@ -358,6 +415,69 @@
             });
         }
 
+        // ── Watermark live preview (same SVG as the server builds) ──
+        const wmText = document.getElementById('WatermarkText');
+        const wmOpacity = document.getElementById('WatermarkOpacity');
+        const wmPreview = document.getElementById('wmPreview');
+        function escXml(s) { return s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c])); }
+        function updateWatermark() {
+            if (!wmText || !wmPreview) return;
+            const text = wmText.value.trim();
+            const op = Math.min(40, Math.max(5, parseInt(wmOpacity.value || '12', 10)));
+            document.getElementById('wmOpacityOut').textContent = op;
+            if (!text) { wmPreview.style.backgroundImage = 'none'; return; }
+            const fs = Math.min(40, Math.max(8, 330 / Math.max(text.length, 4)));
+            const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 210 297' width='210' height='297'>" +
+                "<text x='105' y='148.5' text-anchor='middle' dominant-baseline='middle' transform='rotate(-35 105 148.5)' " +
+                "font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='" + fs.toFixed(1) + "' fill='#475569' fill-opacity='" + (op / 100) + "'>" +
+                escXml(text) + "</text></svg>";
+            wmPreview.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+        }
+        if (wmText) { wmText.addEventListener('input', updateWatermark); wmOpacity.addEventListener('input', updateWatermark); updateWatermark(); }
+
+        // ── Header / footer size: live A4-scale preview (strip width = 210 mm) ──
+        function applySize(p) {
+            const strip = document.querySelector(`.a4-strip[data-size="${p}"]`);
+            if (!strip) return;
+            const img = strip.querySelector('img');
+            const w = Math.min(100, Math.max(20, parseInt(document.getElementById(p + 'WidthPct').value || '100', 10)));
+            const hRaw = document.getElementById(p + 'HeightMm').value;
+            const stretch = document.getElementById(p + 'Stretch');
+            stretch.disabled = !hRaw;
+            if (!hRaw) stretch.checked = false;
+            document.getElementById(p + 'WidthOut').textContent = w;
+            document.getElementById(p + 'WidthRange').value = w;
+            if (!img) return;
+            const pxPerMm = strip.clientWidth / 210;
+            img.style.display = 'block';
+            img.style.margin = '0 auto';
+            img.style.width = w + '%';
+            img.style.maxWidth = 'none';
+            if (hRaw) {
+                img.style.height = (parseInt(hRaw, 10) * pxPerMm) + 'px';
+                img.style.maxHeight = 'none';
+                img.style.objectFit = stretch.checked ? 'fill' : 'contain';
+            } else {
+                img.style.height = 'auto';          // follows the width: 100% = edge to edge
+                img.style.maxHeight = 'none';
+                img.style.objectFit = 'contain';
+            }
+        }
+        ['Header', 'Footer'].forEach(function (p) {
+            const range = document.getElementById(p + 'WidthRange');
+            const num = document.getElementById(p + 'WidthPct');
+            if (!range) return;
+            range.addEventListener('input', () => { num.value = range.value; applySize(p); });
+            ['input', 'change'].forEach(ev => num.addEventListener(ev, () => applySize(p)));
+            document.getElementById(p + 'HeightMm').addEventListener('input', () => applySize(p));
+            document.getElementById(p + 'Stretch').addEventListener('change', () => applySize(p));
+            document.querySelector(`[data-reset-size="${p}"]`).addEventListener('click', () => {
+                num.value = 100; document.getElementById(p + 'HeightMm').value = ''; document.getElementById(p + 'Stretch').checked = false; applySize(p);
+            });
+            applySize(p);
+        });
+        window.addEventListener('resize', () => { applySize('Header'); applySize('Footer'); });
+
         // ── Header / footer preview ──
         document.querySelectorAll('.img-input').forEach(function (input) {
             input.addEventListener('change', function () {
@@ -371,6 +491,7 @@
                 img.src = URL.createObjectURL(file);
                 img.alt = 'Preview';
                 box.appendChild(img);
+                if (box.dataset.size) applySize(box.dataset.size);
             });
         });
 

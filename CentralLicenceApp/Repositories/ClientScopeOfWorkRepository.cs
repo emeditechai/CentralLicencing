@@ -60,7 +60,8 @@ namespace CentralLicenceApp.Repositories
             "095_CreateScopeOfWorkShare.sql",
             "096_ScopeOfWorkShareRevisionRequest.sql",
             "098_UniqueScopeOfWorkPerQuotation.sql",
-            "099_ScopeOfWorkShareMergeDocuments.sql"
+            "099_ScopeOfWorkShareMergeDocuments.sql",
+            "100_ScopeOfWorkHeaderFooterSize.sql"
         };
 
         public async Task EnsureSchemaAsync()
@@ -158,10 +159,14 @@ namespace CentralLicenceApp.Repositories
             var id = await conn.ExecuteScalarAsync<int>(@"
                 INSERT INTO ClientScopeOfWork
                     (AgreementName, PartyId, ImplementationStartDate, ImplementationEndDate, GoLiveDate, AgreementContent,
-                     HeaderImagePath, FooterImagePath, IsActive, CreatedBy, CreatedAt)
+                     HeaderImagePath, FooterImagePath, IsActive, CreatedBy, CreatedAt,
+                     HeaderWidthPct, HeaderHeightMm, HeaderStretch, FooterWidthPct, FooterHeightMm, FooterStretch,
+                     WatermarkText, WatermarkOpacity)
                 VALUES
                     (@AgreementName, @PartyId, @ImplementationStartDate, @ImplementationEndDate, @GoLiveDate, @AgreementContent,
-                     @HeaderImagePath, @FooterImagePath, @IsActive, @CreatedBy, GETDATE());
+                     @HeaderImagePath, @FooterImagePath, @IsActive, @CreatedBy, GETDATE(),
+                     @HeaderWidthPct, @HeaderHeightMm, @HeaderStretch, @FooterWidthPct, @FooterHeightMm, @FooterStretch,
+                     @WatermarkText, @WatermarkOpacity);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);", sow, tx);
             await SaveSignatoriesAsync(conn, tx, id, sow.SignatoryUserIds);
             tx.Commit();
@@ -183,6 +188,14 @@ namespace CentralLicenceApp.Repositories
                     AgreementContent        = @AgreementContent,
                     HeaderImagePath         = @HeaderImagePath,
                     FooterImagePath         = @FooterImagePath,
+                    HeaderWidthPct          = @HeaderWidthPct,
+                    HeaderHeightMm          = @HeaderHeightMm,
+                    HeaderStretch           = @HeaderStretch,
+                    FooterWidthPct          = @FooterWidthPct,
+                    FooterHeightMm          = @FooterHeightMm,
+                    FooterStretch           = @FooterStretch,
+                    WatermarkText           = @WatermarkText,
+                    WatermarkOpacity        = @WatermarkOpacity,
                     IsActive                = @IsActive,
                     UpdatedBy               = @UpdatedBy,
                     UpdatedAt               = GETDATE()

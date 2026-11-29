@@ -20,7 +20,7 @@
     string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "—";
     var docDate = share?.SentAt ?? sow.UpdatedAt ?? sow.CreatedAt;
 }
-<div class="sow-doc">
+<div class="sow-doc" style="@sow.WatermarkCss">
     @if (mergedQuotation != null)
     {
         <section class="doc-part" aria-label="Quotation">
