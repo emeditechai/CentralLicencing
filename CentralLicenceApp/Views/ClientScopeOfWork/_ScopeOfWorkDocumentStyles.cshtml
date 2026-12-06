@@ -43,6 +43,45 @@
     .sow-doc .rt .ql-indent-4{padding-left:12em;} .sow-doc .rt .ql-indent-5{padding-left:15em;}
     .sow-doc .rt li.ql-indent-1{margin-left:3em;padding-left:0;} .sow-doc .rt li.ql-indent-2{margin-left:6em;padding-left:0;}
 
+    /* ── Agreement built from the eMeditechPlus SOW template (div.sowt) ──
+       Mirrors SOW_Template_eMeditechPlus.docx: body Arial 10.5pt; headings Calibri 14pt bold #1F4E79;
+       tables full width with the Word column widths, 0.5pt #8EA9C1 borders, navy (#1F4E79) header row
+       with white bold 9pt text, 9pt cells (8pt for the wide DCR / CR tables); paragraph spacing 6pt. */
+    .sow-doc .rt .sowt{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.35;color:#000;}
+    .sow-doc .rt .sowt p,.sow-doc .rt .sowt li{text-align:left;}
+    .sow-doc .rt .sowt p{margin:0 0 6pt;}
+    .sow-doc .rt .sowt p.sh{margin-top:10pt;}
+    .sow-doc .rt .sowt h1{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;font-size:14pt;font-weight:700;color:#1F4E79;
+        margin:16pt 0 6pt;padding:0;border:none;line-height:1.2;page-break-after:avoid;break-after:avoid;}
+    .sow-doc .rt .sowt > h1:first-child{margin-top:4pt;}
+    .sow-doc .rt .sowt ul{margin:0 0 6pt;padding-left:18pt;}
+    .sow-doc .rt .sowt li{margin:1.8pt 0;}
+    .sow-doc .rt .sowt table{width:100%!important;table-layout:fixed;border-collapse:collapse;margin:0 0 6pt;font-size:9pt;line-height:1.3;
+        border:.5pt solid #8EA9C1;}
+    .sow-doc .rt .sowt table th,.sow-doc .rt .sowt table td{border:.5pt solid #8EA9C1;padding:2pt 5.4pt;vertical-align:top;text-align:left;
+        overflow-wrap:break-word;word-break:normal;hyphens:auto;}
+    .sow-doc .rt .sowt table th{background:#1F4E79;color:#fff;font-weight:700;vertical-align:bottom;}
+    .sow-doc .rt .sowt table tr:first-child td{background:transparent;font-weight:400;}
+    .sow-doc .rt .sowt table thead{display:table-header-group;}   /* header row repeats on every printed page */
+    .sow-doc .rt .sowt table.small{font-size:8pt;}
+    .sow-doc .rt .sowt table td.empty{color:#64748b;text-align:center;}
+    .sow-doc .rt .sowt table.fees td:nth-child(n+3){text-align:right;}
+    .sow-doc .rt .sowt table.fees th:nth-child(n+3){text-align:right;}
+    .sow-doc .rt .sowt table.sign td{height:7mm;}
+    .sow-doc .rt .sowt table.sign{page-break-inside:avoid;break-inside:avoid;}
+    .sow-doc .rt .sowt .note{font-size:8pt;color:#334155;margin-top:1pt;}
+    .sow-doc .rt .sowt .gap{height:10pt;}
+    .sow-doc .rt .sowt .extra p{text-align:justify;}
+    .sow-doc .rt .sowt h1 + table,.sow-doc .rt .sowt p + table{page-break-before:avoid;break-before:avoid;}
+    /* Title and client block of a template agreement in the same style */
+    .sow-doc.tpl .doc-title{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;font-size:20pt;font-weight:700;color:#1F4E79;text-transform:none;letter-spacing:0;margin:0 0 2pt;}
+    .sow-doc.tpl .doc-sub{font-family:Arial,Helvetica,sans-serif;font-size:11pt;color:#1F4E79;margin-bottom:10pt;}
+    .sow-doc.tpl .info{border:.5pt solid #8EA9C1;font-family:Arial,Helvetica,sans-serif;}
+    .sow-doc.tpl .info td{border:.5pt solid #8EA9C1;font-size:9pt;padding:2pt 5.4pt;}
+    .sow-doc.tpl .info td.k{background:transparent;color:#1F4E79;font-weight:700;}
+    .sow-doc.tpl .sig-caption,.sow-doc.tpl .sig-name,.sow-doc.tpl .sig-label{font-family:Arial,Helvetica,sans-serif;}
+    .sow-doc.tpl .sig-caption{color:#1F4E79;}
+
     /* Merged documents: each part starts on a new page */
     .sow-doc .doc-part + .doc-part{page-break-before:always;break-before:page;padding-top:2mm;}
     @@media screen{ .sow-doc .doc-part + .doc-part{border-top:2px dashed #cbd5e1;margin-top:18px;padding-top:18px;} }

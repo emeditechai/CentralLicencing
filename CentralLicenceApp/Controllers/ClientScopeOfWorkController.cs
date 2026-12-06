@@ -214,7 +214,8 @@ namespace CentralLicenceApp.Controllers
         // GET /ClientScopeOfWork/Create
         public async Task<IActionResult> Create(int? partyId, int? quotationId, int? copyFromId)
         {
-            var vm = new ClientScopeOfWorkFormViewModel { PartyId = partyId };
+            var vm = new ClientScopeOfWorkFormViewModel { PartyId = partyId, UseTemplate = true };
+            var template = SowTemplateData.CreateDefault();
             if (copyFromId.HasValue && await _repo.GetByIdAsync(copyFromId.Value) is { } src)
             {
                 // Start from an existing agreement: text, signatories and header/footer; dates stay empty (project-specific).
@@ -233,6 +234,19 @@ namespace CentralLicenceApp.Controllers
                 vm.WatermarkText     = src.WatermarkText;
                 vm.WatermarkOpacity  = src.WatermarkOpacity ?? Watermark.DefaultOpacity;
                 vm.PartyId         ??= src.PartyId;
+                vm.UseTemplate       = src.IsTemplateBased;
+                if (SowTemplateData.FromJson(src.SowTemplateData) is { } srcData)
+                {
+                    // Project-specific values start empty again; the rest of the structure is reused.
+                    srcData.DocumentId = null;
+                    srcData.VersionHistory.Clear();     // a copy starts its own history at 0.1
+                    srcData.Version = "0.1";
+                    srcData.Status = "Draft";
+                    srcData.DemoCrs.Clear();
+                    srcData.CrLog.Clear();
+                    template = srcData;
+                    vm.AgreementContent = srcData.AdditionalTermsHtml;
+                }
                 ViewBag.CopiedFrom   = $"{src.AgreementName} – {src.PartyName}";
             }
             if (quotationId.HasValue && await _repo.GetQuotationForSowAsync(quotationId.Value) is { } q)
@@ -241,7 +255,11 @@ namespace CentralLicenceApp.Controllers
                 vm.PartyId = q.PartyId;
                 vm.ForQuotationId = q.Id;
                 ViewBag.ForQuotationNo = q.QuotationNo;
+                if (!copyFromId.HasValue) await PrefillFromQuotationAsync(template, q.Id);
             }
+            if (!copyFromId.HasValue && vm.PartyId is > 0 && await _partyRepo.GetByIdAsync(vm.PartyId.Value) is { } party)
+                PrefillFromParty(template, party);
+            vm.SowTemplateJson = template.ToJson();
             await LoadLookupsAsync(null);
             ViewBag.CopySources = await _repo.GetAllAsync(null, null);
             return View("Form", vm);
@@ -268,6 +286,7 @@ namespace CentralLicenceApp.Controllers
             }
 
             var sow = ToEntity(vm);
+            var templateData = await ApplyTemplateAsync(sow, vm, existing: null);
             sow.HeaderImagePath = await _images.SaveAsync(vm.HeaderImageFile);
             sow.FooterImagePath = await _images.SaveAsync(vm.FooterImageFile);
             if (vm.CopyFromId.HasValue && await _repo.GetByIdAsync(vm.CopyFromId.Value) is { } src)
@@ -278,6 +297,12 @@ namespace CentralLicenceApp.Controllers
             }
             sow.CreatedBy = CurrentUserId;
             var id = await _repo.CreateAsync(sow);
+            if (templateData != null && string.IsNullOrWhiteSpace(templateData.DocumentId))
+            {
+                // The document ID uses the new record number, so fill it in now that it exists.
+                templateData.DocumentId = SowTemplateRenderer.DefaultDocumentId(sow.PartyName ?? "", id, DateTime.Today);
+                await _repo.UpdateGeneratedContentAsync(id, RenderTemplate(templateData, sow), templateData.ToJson());
+            }
 
             if (vm.ForQuotationId.HasValue)
             {
@@ -301,15 +326,18 @@ namespace CentralLicenceApp.Controllers
             if (sow == null) return NotFound();
             await LoadLookupsAsync(sow.PartyId);
             ViewBag.PendingRevisions = await PendingRevisionsAsync(id);
+            var data = SowTemplateData.FromJson(sow.SowTemplateData);
             return View("Form", new ClientScopeOfWorkFormViewModel
             {
+                UseTemplate             = data != null,
+                SowTemplateJson         = (data ?? DefaultTemplateFor(sow)).ToJson(),
                 Id                      = sow.Id,
                 AgreementName           = sow.AgreementName,
                 PartyId                 = sow.PartyId,
                 ImplementationStartDate = sow.ImplementationStartDate,
                 ImplementationEndDate   = sow.ImplementationEndDate,
                 GoLiveDate              = sow.GoLiveDate,
-                AgreementContent        = sow.AgreementContent,
+                AgreementContent        = data != null ? data.AdditionalTermsHtml : sow.AgreementContent,
                 IsActive                = sow.IsActive,
                 SignatoryUserIds        = sow.SignatoryUserIds,
                 HeaderImagePath         = sow.HeaderImagePath,
@@ -345,6 +373,7 @@ namespace CentralLicenceApp.Controllers
 
             var sow = ToEntity(vm);
             sow.Id = id;
+            await ApplyTemplateAsync(sow, vm, existing);
             sow.HeaderImagePath = await _images.ReplaceAsync(existing.HeaderImagePath, vm.HeaderImageFile, vm.RemoveHeaderImage);
             sow.FooterImagePath = await _images.ReplaceAsync(existing.FooterImagePath, vm.FooterImageFile, vm.RemoveFooterImage);
             sow.UpdatedBy = CurrentUserId;
@@ -399,7 +428,110 @@ namespace CentralLicenceApp.Controllers
             return Json(new { url = await _images.SaveAsync(file) });
         }
 
+        // POST /ClientScopeOfWork/PreviewTemplate  (renders the template-based agreement body without saving)
+        [HttpPost, ValidateAntiForgeryToken]
+        [RequestSizeLimit(2 * 1024 * 1024)]
+        public async Task<IActionResult> PreviewTemplate(ClientScopeOfWorkFormViewModel vm)
+        {
+            var data = SowTemplateData.FromJson(vm.SowTemplateJson);
+            if (data == null) return BadRequest(new { error = "The scope of work data could not be read." });
+            data.AdditionalTermsHtml = NullIfBlank(vm.AgreementContent);
+            var partyName = vm.PartyId is > 0 ? (await _partyRepo.GetByIdAsync(vm.PartyId.Value))?.PartyName : null;
+            var sow = new ClientScopeOfWork
+            {
+                Id = vm.Id, PartyName = partyName ?? "[Client name]", AgreementName = vm.AgreementName ?? "", PartyId = vm.PartyId ?? 0,
+                ImplementationStartDate = vm.ImplementationStartDate, ImplementationEndDate = vm.ImplementationEndDate, GoLiveDate = vm.GoLiveDate,
+                SignatoryUserIds = (vm.SignatoryUserIds ?? new()).Distinct().ToList()
+            };
+            if (string.IsNullOrWhiteSpace(data.DocumentId) && vm.Id > 0)
+                data.DocumentId = SowTemplateRenderer.DefaultDocumentId(sow.PartyName, vm.Id, DateTime.Today);
+            // Show the version-history row this save would add, exactly as it will be recorded.
+            var existing = vm.Id > 0 ? await _repo.GetByIdAsync(vm.Id) : null;
+            await RecordVersionAsync(data, sow, vm, existing);
+            return Content(RenderTemplate(data, sow), "text/html");
+        }
+
         // ── helpers ────────────────────────────────────────────────────────
+
+        private static string? NullIfBlank(string? html)
+        {
+            var hasImage = html?.Contains("<img", StringComparison.OrdinalIgnoreCase) == true;
+            return !hasImage && string.IsNullOrWhiteSpace(HtmlText.ToPlainText(html)) ? null : html!.Trim();
+        }
+
+        private static string RenderTemplate(SowTemplateData data, ClientScopeOfWork sow) =>
+            SowTemplateRenderer.Render(data, new SowRenderContext(
+                sow.PartyName ?? "", sow.ImplementationStartDate, sow.ImplementationEndDate, sow.GoLiveDate, null));
+
+        /// <summary>
+        /// Template mode: stores the structured data and replaces AgreementContent with the generated document
+        /// (the rich text box holds the optional additional terms). Free-text mode: clears the template data.
+        /// </summary>
+        private async Task<SowTemplateData?> ApplyTemplateAsync(ClientScopeOfWork sow, ClientScopeOfWorkFormViewModel vm, ClientScopeOfWork? existing)
+        {
+            if (!vm.UseTemplate) { sow.SowTemplateData = null; return null; }
+            var data = SowTemplateData.FromJson(vm.SowTemplateJson)!;   // validated in ValidateAsync
+            data.AdditionalTermsHtml = NullIfBlank(vm.AgreementContent);
+            sow.PartyName = (await _partyRepo.GetByIdAsync(sow.PartyId))?.PartyName ?? "";
+            if (existing != null && string.IsNullOrWhiteSpace(data.DocumentId))
+                data.DocumentId = SowTemplateRenderer.DefaultDocumentId(sow.PartyName, existing.Id, DateTime.Today);
+            await RecordVersionAsync(data, sow, vm, existing);
+            sow.SowTemplateData = data.ToJson();
+            sow.AgreementContent = RenderTemplate(data, sow);
+            return data;
+        }
+
+        /// <summary>
+        /// Version history is captured here, never taken from the form: the saved history plus a row for this save
+        /// (when something changed), authored by the current user.
+        /// </summary>
+        private async Task RecordVersionAsync(SowTemplateData data, ClientScopeOfWork sow, ClientScopeOfWorkFormViewModel vm, ClientScopeOfWork? existing)
+        {
+            var previous = existing == null ? null : SowTemplateData.FromJson(existing.SowTemplateData);
+            var me = CurrentUserId is int uid ? await _userRepo.GetByIdAsync(uid) : null;
+            var author = me == null ? (User.Identity?.Name ?? "System") : (string.IsNullOrWhiteSpace(me.FullName) ? me.Username : me.FullName!.Trim());
+            var detailsChanged = existing != null && (
+                existing.AgreementName.Trim() != (sow.AgreementName ?? "").Trim() ||
+                existing.PartyId != sow.PartyId ||
+                existing.ImplementationStartDate?.Date != sow.ImplementationStartDate?.Date ||
+                existing.ImplementationEndDate?.Date != sow.ImplementationEndDate?.Date ||
+                existing.GoLiveDate?.Date != sow.GoLiveDate?.Date ||
+                !existing.SignatoryUserIds.SequenceEqual(sow.SignatoryUserIds));
+            SowVersioning.Record(data, previous, previous?.Status,
+                new SowVersionContext(author, DateTime.Today, vm.VersionNote, IsNew: existing == null, DetailsChanged: detailsChanged));
+        }
+
+        /// <summary>Template for an existing free-text agreement that is switched to the template.</summary>
+        private static SowTemplateData DefaultTemplateFor(ClientScopeOfWork sow)
+        {
+            var t = SowTemplateData.CreateDefault();
+            t.ProjectName = sow.AgreementName;
+            return t;
+        }
+
+        private static void PrefillFromParty(SowTemplateData t, PartyMaster party)
+        {
+            if (string.IsNullOrWhiteSpace(party.ContactPerson)) return;
+            t.ClientSignName ??= party.ContactPerson;
+            foreach (var a in t.Approvals.Where(a => a.Role == "Client POC" && string.IsNullOrWhiteSpace(a.Name)))
+                a.Name = party.ContactPerson;
+        }
+
+        /// <summary>Fees (9.1) from the quotation lines: amount after discount, before GST.</summary>
+        private async Task PrefillFromQuotationAsync(SowTemplateData t, int quotationId)
+        {
+            var q = await _quotationRepo.GetByIdAsync(quotationId);
+            if (q == null || q.Lines.Count == 0) return;
+            t.Fees = q.Lines.OrderBy(l => l.SNo).Select(l => new SowFee
+            {
+                Item     = string.IsNullOrWhiteSpace(l.PlanName) ? l.ItemDescription : $"{l.ItemDescription} – {l.PlanName}",
+                Basis    = l.BillingFrequency ?? l.Type ?? "One-time",
+                Quantity = l.Qty,
+                Rate     = l.Qty > 0 ? Math.Round(l.Amount / l.Qty, 2) : l.Amount
+            }).ToList();
+            var gst = q.Lines.Select(l => l.GstPercent).Distinct().ToList();
+            if (gst.Count == 1) t.GstPercent = gst[0];
+        }
 
         /// <summary>For each quotation flow of the agreement, its latest link if the client sent it back for changes.</summary>
         private async Task<List<ScopeOfWorkShare>> PendingRevisionsAsync(int id) =>
@@ -416,7 +548,7 @@ namespace CentralLicenceApp.Controllers
             ImplementationStartDate = vm.ImplementationStartDate?.Date,
             ImplementationEndDate   = vm.ImplementationEndDate?.Date,
             GoLiveDate              = vm.GoLiveDate?.Date,
-            AgreementContent        = vm.AgreementContent!.Trim(),
+            AgreementContent        = vm.AgreementContent?.Trim() ?? "",
             IsActive                = vm.IsActive,
             SignatoryUserIds        = vm.SignatoryUserIds,
             HeaderWidthPct          = vm.HeaderWidthPct is null or 100 ? null : vm.HeaderWidthPct,
@@ -438,6 +570,13 @@ namespace CentralLicenceApp.Controllers
                 .ToList();
             ViewBag.Parties = parties;
             ViewBag.SignatoryUsers = (await _userRepo.GetSignatoryUsersAsync()).ToList();
+            // Suggestions for "Prepared by", authors, reviewers and approvers in the SOW template: active staff.
+            ViewBag.SowPeople = (await _userRepo.GetAllAsync())
+                .Where(u => u.IsActive && (u.IsEmployee || u.IsCoreMember))
+                .Select(u => (Name: string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName!.Trim(), u.DesignationName))
+                .DistinctBy(u => u.Name)
+                .OrderBy(u => u.Name)
+                .ToList();
             ViewBag.ImageAccept = _images.AcceptAttribute;
             ViewBag.ImageTypes = _images.AllowedText;
         }
@@ -460,9 +599,31 @@ namespace CentralLicenceApp.Controllers
                 && vm.GoLiveDate.Value.Date < vm.ImplementationStartDate.Value.Date)
                 ModelState.AddModelError(nameof(vm.GoLiveDate), "Go-live date can't be before the implementation start date.");
 
-            var hasImage = vm.AgreementContent?.Contains("<img", StringComparison.OrdinalIgnoreCase) == true;
-            if (!hasImage && string.IsNullOrWhiteSpace(HtmlText.ToPlainText(vm.AgreementContent)))
-                ModelState.AddModelError(nameof(vm.AgreementContent), "Agreement content is required.");
+            if (vm.UseTemplate)
+            {
+                var data = SowTemplateData.FromJson(vm.SowTemplateJson);
+                if (data == null)
+                    ModelState.AddModelError(nameof(vm.SowTemplateJson), "The scope of work sections could not be read. Reload the page and try again.");
+                else
+                {
+                    if (!data.Products.Any(p => p.Selected))
+                        ModelState.AddModelError(nameof(vm.SowTemplateJson), "Section 2: select at least one product in scope.");
+                    if (!data.Services.Any(x => x.Included))
+                        ModelState.AddModelError(nameof(vm.SowTemplateJson), "Section 3: include at least one service.");
+                    if (data.PaymentMilestones.Count > 0 && data.PaymentMilestones.Sum(m => m.Percent ?? 0) != 100)
+                        ModelState.AddModelError(nameof(vm.SowTemplateJson), $"Section 10.2: payment milestones must add up to 100% (now {data.PaymentMilestones.Sum(m => m.Percent ?? 0):0.##}%).");
+                    if (data.Fees.Any(f => f.Quantity < 0 || f.Rate < 0) || data.GstPercent is < 0 or > 100)
+                        ModelState.AddModelError(nameof(vm.SowTemplateJson), "Section 10.1: quantities, rates and GST can't be negative.");
+                    // Re-show the cleaned data if the form comes back with errors.
+                    vm.SowTemplateJson = data.ToJson();
+                }
+            }
+            else
+            {
+                var hasImage = vm.AgreementContent?.Contains("<img", StringComparison.OrdinalIgnoreCase) == true;
+                if (!hasImage && string.IsNullOrWhiteSpace(HtmlText.ToPlainText(vm.AgreementContent)))
+                    ModelState.AddModelError(nameof(vm.AgreementContent), "Agreement content is required.");
+            }
 
             vm.SignatoryUserIds = (vm.SignatoryUserIds ?? new()).Distinct().ToList();
             if (vm.SignatoryUserIds.Count > ClientScopeOfWork.MaxSignatories)

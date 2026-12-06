@@ -1,0 +1,368 @@
+@model CentralLicenceApp.Models.ViewModels.ClientScopeOfWorkFormViewModel
+@using CentralLicenceApp.Models
+@*
+    Structured Scope of Work builder (eMeditechPlus SOW template). Scalar fields use data-f="Property",
+    tables use data-grid="ListProperty", text lists use data-list="ListProperty"; all are driven by
+    wwwroot/js/sow-builder.js from the JSON in #sowTemplateData and posted back as SowTemplateJson.
+*@
+@{
+    var sections = new (string Id, string Num, string Title, string Icon)[]
+    {
+        ("doc", "",   "Document control",          "bi-card-checklist"),
+        ("s1",  "1",  "Introduction",              "bi-info-circle"),
+        ("s2",  "2",  "Products & modules",        "bi-boxes"),
+        ("s3",  "3",  "Scope of services",         "bi-list-check"),
+        ("s4",  "4",  "Phases & milestones",       "bi-signpost-split"),
+        ("s5",  "5",  "Deliverables",              "bi-box-seam"),
+        ("s6",  "6",  "Governance",                "bi-people"),
+        ("s7",  "7",  "Change management",         "bi-arrow-repeat"),
+        ("s8",  "9",  "Data security",             "bi-shield-lock"),
+        ("s9",  "10", "Commercials & support",     "bi-currency-rupee"),
+        ("s10", "11", "Sign-off & annexures",      "bi-pen")
+    };
+    var people = ViewBag.SowPeople as List<(string Name, string? Designation)> ?? new();
+}
+<script type="application/json" id="sowTemplateData">@Html.Raw((Model.SowTemplateJson ?? SowTemplateData.CreateDefault().ToJson()).Replace("</", "<\\/"))</script>
+
+<div id="sowBuilder" class="sowb" data-preview-url="@Url.Action("PreviewTemplate")" data-sow-id="@Model.Id"
+     data-decisions="@string.Join("|", SowDemoCr.Decisions)" data-cr-statuses="@string.Join("|", SowCrLog.Statuses)">
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <div>
+            <div class="fw-semibold" style="font-size:.95rem;color:#1e293b;"><i class="bi bi-ui-checks-grid me-1" style="color:#6366f1;"></i>Scope of Work sections</div>
+            <div class="text-muted" style="font-size:.78rem;">Follows the eMeditechPlus SOW template. Fill each section; the agreement document is generated when you save.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="sowPreviewBtn" style="border-radius:8px;">
+            <i class="bi bi-eye me-1"></i>Preview document
+        </button>
+    </div>
+
+    <details class="sowb-howto mb-3">
+        <summary><i class="bi bi-journal-text me-1"></i>How to use this template</summary>
+        <p class="mb-1">Use this template for every client engagement, whether it is a new implementation, a customisation or an upgrade of any eMeditechPlus product. Each section maps to a CMMI practice area, so a filled-in SOW is also evidence for a CMMI Level 3 appraisal.</p>
+        <ul class="mb-0">
+            <li>Give each client SOW a clear name, e.g. SOW_&lt;ClientCode&gt;_&lt;Product&gt;_v&lt;x.y&gt; (the Document ID is filled in automatically).</li>
+            <li>Fill every field; untick or remove any rows or modules that do not apply.</li>
+            <li>Section numbering is fixed by the template, so audits and appraisals can trace every SOW the same way.</li>
+            <li>Get internal review (Delivery Head and QA) before sending it to the client. Record each review in the version history.</li>
+            <li>After client sign-off, set Status to Baselined. From then on, change it only through the Change Request process in Section 7.</li>
+        </ul>
+    </details>
+
+    <div class="row g-3">
+        <div class="col-lg-3">
+            <nav class="sowb-nav" aria-label="Scope of work sections">
+                @foreach (var s in sections)
+                {
+                    <button type="button" class="sowb-nav-item @(s.Id == "doc" ? "active" : "")" data-target="@s.Id">
+                        <i class="bi @s.Icon"></i>
+                        <span>@(string.IsNullOrEmpty(s.Num) ? "" : s.Num + ". ")@s.Title</span>
+                        <span class="sowb-badge" data-badge="@s.Id"></span>
+                    </button>
+                }
+            </nav>
+        </div>
+
+        <div class="col-lg-9">
+            <!-- Document control: Field | Detail, as in the template. Detail = auto-suggest inputs (pick or type). -->
+            <section class="sowb-pane active" data-pane="doc">
+                <h6 class="sowb-h">Document control</h6>
+                <table class="sowb-kv">
+                    <colgroup><col style="width:34%" /><col style="width:66%" /></colgroup>
+                    <thead><tr><th>Field</th><th>Detail</th></tr></thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row"><label for="dcDocId">Document ID</label></th>
+                            <td>
+                                <input id="dcDocId" class="form-control form-control-sm" data-f="DocumentId" maxlength="60" list="sowDocIdList" autocomplete="off" placeholder="Auto on save" />
+                                <div class="sowb-kv-hint">Leave empty to number it automatically: <span id="dcDocIdPattern">SOW-[ClientCode]-[YYYY]-[NNN]</span></div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><label for="dcProject">Project name</label></th>
+                            <td><input id="dcProject" class="form-control form-control-sm" data-f="ProjectName" maxlength="200" list="sowProjectList" autocomplete="off" placeholder="Pick a suggestion or type" /></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Client</th>
+                            <td><div class="sowb-auto" id="dcClient">Select the Client Name above</div></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Product(s)</th>
+                            <td>
+                                <div class="sowb-auto d-flex justify-content-between gap-2">
+                                    <span id="dcProducts">None selected</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-goto="s2">Change in Section 2</button>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><label for="dcVersion">Version</label></th>
+                            <td>
+                                <input id="dcVersion" class="form-control form-control-sm" data-f="Version" maxlength="20" list="sowVersionList" autocomplete="off" />
+                                <div class="sowb-kv-hint">Goes up by 0.1 on each save. Type a higher version (e.g. 1.0) to jump to it.</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><label for="dcStatus">Status</label></th>
+                            <td>
+                                <select id="dcStatus" class="form-select form-select-sm" data-f="Status">
+                                    <option>Draft</option><option>Under review</option><option>Approved</option><option>Baselined</option>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><label for="dcClass">Classification</label></th>
+                            <td><input id="dcClass" class="form-control form-control-sm" data-f="Classification" maxlength="40" list="sowClassList" autocomplete="off" /></td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><label for="dcPrepared">Prepared by</label></th>
+                            <td><input id="dcPrepared" class="form-control form-control-sm" data-f="PreparedBy" maxlength="120" list="sowPeopleDesig" autocomplete="off" placeholder="Name, designation" /></td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <datalist id="sowDocIdList"></datalist>
+                <datalist id="sowProjectList"></datalist>
+                <datalist id="sowVersionList"></datalist>
+                <datalist id="sowClassList"><option value="Confidential"></option><option value="Internal"></option><option value="Restricted"></option><option value="Public"></option></datalist>
+                <datalist id="sowPeopleDesig">
+                    @foreach (var u in people)
+                    {
+                        <option value="@(string.IsNullOrWhiteSpace(u.Designation) ? u.Name : u.Name + ", " + u.Designation)"></option>
+                    }
+                </datalist>
+                <datalist id="sowPeople">
+                    @foreach (var u in people)
+                    {
+                        <option value="@u.Name">@u.Designation</option>
+                    }
+                </datalist>
+                <datalist id="sowRoles"><option value="Delivery Head"></option><option value="QA Lead"></option><option value="Project Manager"></option><option value="Client POC"></option><option value="Client Sponsor"></option><option value="Client Coordinator"></option></datalist>
+
+                <div class="sowb-sub">
+                    <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" data-f="ShowVersionHistory" />Version history</label>
+                </div>
+                <div data-show-if="ShowVersionHistory">
+                    <div class="sowb-kv-hint mb-1"><i class="bi bi-clock-history me-1"></i>Captured automatically: every save that changes something adds a row with the version, date, your name and a summary of the changed sections. Approving or baselining records you as the reviewer.</div>
+                    <div id="sowHistory"></div>
+                    <label class="sowb-l mt-2" for="VersionNote">Change summary for this save <span class="text-muted">(optional)</span></label>
+                    <input class="form-control form-control-sm" id="VersionNote" name="VersionNote" maxlength="300" value="@Model.VersionNote"
+                           placeholder="Leave empty to list the changed sections automatically" />
+                </div>
+                <div class="sowb-sub">
+                    <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" data-f="ShowApprovals" />Approvals</label>
+                </div>
+                <div data-grid="Approvals" data-show-if="ShowApprovals"></div>
+                <div class="sowb-sub">Distribution list</div>
+                <input class="form-control form-control-sm" data-f="DistributionList" maxlength="500" placeholder="Names and roles of everyone who receives controlled copies (empty = the persons under Approvals)" />
+            </section>
+
+            <!-- 1. Introduction -->
+            <section class="sowb-pane" data-pane="s1">
+                <h6 class="sowb-h">1. Introduction</h6>
+                <div class="sowb-hint"><i class="bi bi-magic me-1"></i>The client name, products and dates are filled in automatically. You can also type <code>{Client}</code>, <code>{Products}</code>, <code>{StartDate}</code>, <code>{EndDate}</code> or <code>{GoLiveDate}</code> in any text.</div>
+                <div class="row g-2">
+                    <div class="col-md-7"><label class="sowb-l">1.1 Forms part of (contract reference)</label><input class="form-control form-control-sm" data-f="ContractReference" maxlength="300" placeholder="e.g. Purchase Order No. PO/123 dated 01-12-2026 (empty = Master Services Agreement / Purchase Order agreed between the parties)" /></div>
+                    <div class="col-md-5"><label class="sowb-l">If they conflict, this prevails</label><input class="form-control form-control-sm" data-f="PrevailingDocument" maxlength="200" /></div>
+                    <div class="col-12"><label class="sowb-l">1.2 Background</label><textarea class="form-control form-control-sm" rows="3" data-f="Background" maxlength="3000" placeholder="Type of facility (lab / clinic / pharmacy / hospital), number of branches, beds or users, current system, and the business problem to be solved."></textarea></div>
+                </div>
+                <div class="sowb-sub">1.3 Objectives — by the end of this engagement the client will:</div>
+                <div data-list="Objectives" data-placeholder="e.g. Run all patient registration, billing and reporting on the eMeditechPlus platform"></div>
+            </section>
+
+            <!-- 2. Products -->
+            <section class="sowb-pane" data-pane="s2">
+                <h6 class="sowb-h">2. Product line and modules in scope</h6>
+                <div class="sowb-hint">Tick the products licensed under this SOW, then untick the modules that don't apply. Only ticked products are printed.</div>
+                <div id="sowProducts"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="sowAddProduct" style="border-radius:8px;"><i class="bi bi-plus-lg me-1"></i>Add product</button>
+                <div class="row g-2 mt-2">
+                    <div class="col-12"><label class="sowb-l">2.1 Integration between products</label><textarea class="form-control form-control-sm" rows="2" data-f="ProductIntegration" maxlength="2000" placeholder="Leave empty to print: “[selected products] share a single patient master and billing.” (or “Not applicable” for one product). e.g. eCare360Plus with ePathoPlus and ePharmaPlus for in-patient lab orders and pharmacy issues."></textarea></div>
+                </div>
+                <div class="sowb-sub">2.2 Third-party integrations in scope</div>
+                <div data-grid="Integrations"></div>
+                <div class="row g-2 mt-1">
+                    <div class="col-md-8">
+                        <label class="sowb-l">2.3 Deployment model</label>
+                        <select class="form-select form-select-sm" data-f="DeploymentModel">
+                            <option>Cloud hosted by eMeditechPlus</option><option>On-premise at client site</option><option>Hybrid (cloud application, on-premise devices)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4"><label class="sowb-l">Product version</label><input class="form-control form-control-sm" data-f="ProductVersion" maxlength="40" placeholder="e.g. 3.2" /></div>
+                </div>
+            </section>
+
+            <!-- 3. Services -->
+            <section class="sowb-pane" data-pane="s3">
+                <h6 class="sowb-h">3. Scope of services</h6>
+                <div class="sowb-sub">3.1 In scope <span class="text-muted fw-normal">— untick services that don't apply</span></div>
+                <div data-grid="Services"></div>
+                <div class="sowb-sub">3.2 Out of scope <span class="text-muted fw-normal">(available through a Change Request)</span></div>
+                <div data-list="OutOfScope" data-placeholder="Item that is not included"></div>
+                <div class="sowb-sub">
+                    <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" data-f="ShowDemoCrs" />3.3 Change requests raised during product demonstration</label>
+                </div>
+                <div data-show-if="ShowDemoCrs">
+                    <div data-grid="DemoCrs"></div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-md-3"><label class="sowb-l">Demo held on</label><input type="date" class="form-control form-control-sm" data-f="DemoDate" /></div>
+                        <div class="col-md-4"><label class="sowb-l">Location</label><input class="form-control form-control-sm" data-f="DemoLocation" maxlength="200" placeholder="Client site / online" /></div>
+                        <div class="col-md-5"><label class="sowb-l">Attended by</label><input class="form-control form-control-sm" data-f="DemoAttendees" maxlength="500" /></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. Phases -->
+            <section class="sowb-pane" data-pane="s4">
+                <h6 class="sowb-h">4. Delivery approach, phases and milestones</h6>
+                <div class="sowb-hint">The kick-off (T0), end and go-live dates from the agreement details above are printed with this table. <code>{GoLiveDate}</code> in a target fills in the go-live date.</div>
+                <div data-grid="Phases"></div>
+                <div class="row g-2 mt-1">
+                    <div class="col-md-6">
+                        <label class="sowb-l">Development methodology (for customisation)</label>
+                        <select class="form-select form-select-sm" data-f="Methodology">
+                            <option>Agile with two-week sprints</option><option>Iterative</option><option>Iterative / Agile with two-week sprints</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 sowb-l pt-md-4">Printed as: “Development methodology: … for customisation; standard configuration for product features. Customisations follow the eMeditechPlus coding standards, peer code review and unit testing before release to QA.”</div>
+                </div>
+            </section>
+
+            <!-- 5. Deliverables -->
+            <section class="sowb-pane" data-pane="s5">
+                <h6 class="sowb-h">5. Deliverables and acceptance criteria</h6>
+                <div class="row g-2 mb-2">
+                    <div class="col-md-4"><label class="sowb-l">Client review period (working days)</label><input type="number" min="1" max="60" class="form-control form-control-sm" data-f="ReviewDays" data-num /></div>
+                    <div class="col-md-4"><label class="sowb-l">Review cycles per deliverable</label><input type="number" min="1" max="10" class="form-control form-control-sm" data-f="ReviewCycles" data-num /></div>
+                </div>
+                <div data-grid="Deliverables"></div>
+            </section>
+
+            <!-- 6. Governance -->
+            <section class="sowb-pane" data-pane="s6">
+                <h6 class="sowb-h">6. Roles, responsibilities and governance</h6>
+                <div class="sowb-sub">6.1 Governance and reporting</div>
+                <div data-grid="Governance"></div>
+                <div class="sowb-sub">6.4 Escalation matrix <span class="text-muted fw-normal">(working days at each level)</span></div>
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="sowb-l">L1 – Project Managers</label><input type="number" min="1" max="60" class="form-control form-control-sm" data-f="EscalationL1Days" data-num /></div>
+                    <div class="col-md-4"><label class="sowb-l">L2 – Delivery Head &amp; Client Coordinator</label><input type="number" min="1" max="60" class="form-control form-control-sm" data-f="EscalationL2Days" data-num /></div>
+                    <div class="col-md-4"><label class="sowb-l">L3 – Project Sponsors</label><input type="number" min="1" max="60" class="form-control form-control-sm" data-f="EscalationL3Days" data-num /></div>
+                </div>
+                <div class="sowb-sub">6.2 Client responsibilities <span class="text-muted fw-normal">(optional — printed only if you add items)</span></div>
+                <div data-list="ClientResponsibilities" data-placeholder="Responsibility of the client"></div>
+            </section>
+
+            <!-- 7. Change management -->
+            <section class="sowb-pane" data-pane="s7">
+                <h6 class="sowb-h">7. Requirements and change management</h6>
+                <div class="sowb-hint">7.1 Requirements management and the 7.2 Change Request process are printed as in the template.</div>
+                <div class="row g-2">
+                    <div class="col-md-5"><label class="sowb-l">CR impact assessment within (working days)</label><input type="number" min="1" max="60" class="form-control form-control-sm" data-f="CrImpactDays" data-num /></div>
+                </div>
+                <div class="sowb-sub">
+                    <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" data-f="ShowCrLog" />Include the CR log</label>
+                </div>
+                <div data-grid="CrLog" data-show-if="ShowCrLog"></div>
+            </section>
+
+            <!-- 8. Data security -->
+            <section class="sowb-pane" data-pane="s8">
+                <h6 class="sowb-h">9. Data security and regulatory compliance</h6>
+                <div class="sowb-hint">9.1 Data ownership and 9.2 security controls are standard text; set the values below. (Numbered 9.x as in the standard template.)</div>
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <label class="sowb-l">Backups</label>
+                        <select class="form-select form-select-sm" data-f="BackupFrequency"><option>Daily</option><option>Twice-daily</option><option>Hourly</option><option>Weekly</option></select>
+                    </div>
+                    <div class="col-md-4"><label class="sowb-l">Backup retention (days)</label><input type="number" min="1" max="3650" class="form-control form-control-sm" data-f="BackupRetentionDays" data-num /></div>
+                    <div class="col-md-4">
+                        <label class="sowb-l">Restore test every</label>
+                        <select class="form-select form-select-sm" data-f="RestoreTestFrequency"><option>month</option><option>quarter</option><option>half-year</option><option>year</option></select>
+                    </div>
+                    <div class="col-md-4"><label class="sowb-l">9.4 Breach notice within (hours)</label><input type="number" min="1" max="720" class="form-control form-control-sm" data-f="BreachNotifyHours" data-num /></div>
+                    <div class="col-md-4"><label class="sowb-l">9.5 Exit data format</label><input class="form-control form-control-sm" data-f="ExitDataFormat" maxlength="100" /></div>
+                    <div class="col-md-4"><label class="sowb-l">Exit data within (days)</label><input type="number" min="1" max="365" class="form-control form-control-sm" data-f="ExitDays" data-num /></div>
+                </div>
+                <div class="sowb-sub">9.3 Applicable laws and guidelines <span class="text-muted fw-normal">— tick those that apply (laws for a product are ticked automatically when that product is selected in Section 2)</span></div>
+                <div data-grid="Compliance"></div>
+            </section>
+
+            <!-- 9. Commercials -->
+            <section class="sowb-pane" data-pane="s9">
+                <h6 class="sowb-h">10. Commercials, warranty and support</h6>
+                <div class="sowb-sub">10.1 Fees <span class="text-muted fw-normal">(exclusive of GST)</span></div>
+                <div data-grid="Fees"></div>
+                <div class="d-flex flex-wrap justify-content-end align-items-center gap-3 mt-2 sowb-totals">
+                    <label class="d-flex align-items-center gap-1 mb-0">GST %
+                        <input type="number" min="0" max="100" step="0.01" class="form-control form-control-sm" style="width:80px;" data-f="GstPercent" data-num />
+                    </label>
+                    <span>Sub-total: <strong id="sowFeeSub">0.00</strong></span>
+                    <span>GST: <strong id="sowFeeGst">0.00</strong></span>
+                    <span>Total: <strong id="sowFeeTotal">0.00</strong></span>
+                </div>
+                <div class="sowb-sub">10.2 Payment milestones <span id="sowPctTotal" class="badge ms-1"></span></div>
+                <div data-grid="PaymentMilestones"></div>
+                <div class="row g-2 mt-1">
+                    <div class="col-md-3"><label class="sowb-l">Invoice due (days)</label><input type="number" min="0" max="180" class="form-control form-control-sm" data-f="PaymentDays" data-num /></div>
+                    <div class="col-md-4"><label class="sowb-l">CR rate (₹ per person-day)</label><input type="number" min="0" step="0.01" class="form-control form-control-sm" data-f="CrRatePerDay" data-num placeholder="Optional" /></div>
+                    <div class="col-md-5">
+                        <label class="sowb-l">Out-of-station travel and stay</label>
+                        <select class="form-select form-select-sm" data-f="TravelTerms"><option>reimbursed at actuals</option><option>included in the fees</option><option>not applicable (remote delivery)</option></select>
+                    </div>
+                    <div class="col-md-3"><label class="sowb-l">10.3 Warranty (days)</label><input type="number" min="0" max="730" class="form-control form-control-sm" data-f="WarrantyDays" data-num /></div>
+                </div>
+                <div class="sowb-sub">10.4 Support and service levels</div>
+                <div data-grid="Sla"></div>
+                <div class="row g-2 mt-1">
+                    <div class="col-md-8"><label class="sowb-l">Support channels</label><input class="form-control form-control-sm" data-f="SupportChannels" maxlength="300" /></div>
+                    <div class="col-md-4">
+                        <label class="sowb-l">SLA reported</label>
+                        <select class="form-select form-select-sm" data-f="SlaReporting"><option>monthly</option><option>quarterly</option><option>weekly</option></select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 10. Sign-off -->
+            <section class="sowb-pane" data-pane="s10">
+                <h6 class="sowb-h">11. Acceptance and sign-off</h6>
+                <div class="sowb-hint">The authorised signatories below and the client's online e-signature are always added to the document. The sign-off table (and the “Agreed for” block under 3.3) uses these names and is for a printed, wet-signed copy.</div>
+                <label class="form-check-label mb-2"><input type="checkbox" class="form-check-input me-1" data-f="ShowSignOffTable" />Print the sign-off table</label>
+                <div class="row g-2" data-show-if="ShowSignOffTable">
+                    <div class="col-md-6">
+                        <div class="sowb-l fw-bold">For eMeditechPlus LLP</div>
+                        <input class="form-control form-control-sm mb-1" data-f="ProviderSignName" maxlength="120" placeholder="Name" />
+                        <input class="form-control form-control-sm mb-1" data-f="ProviderDesignation" maxlength="120" placeholder="Designation" />
+                        <input class="form-control form-control-sm" data-f="ProviderPlace" maxlength="80" placeholder="Place" />
+                    </div>
+                    <div class="col-md-6">
+                        <div class="sowb-l fw-bold">For the client</div>
+                        <input class="form-control form-control-sm mb-1" data-f="ClientSignName" maxlength="120" placeholder="Name" />
+                        <input class="form-control form-control-sm mb-1" data-f="ClientDesignation" maxlength="120" placeholder="Designation" />
+                        <input class="form-control form-control-sm" data-f="ClientPlace" maxlength="80" placeholder="Place" />
+                    </div>
+                </div>
+                <div class="sowb-sub">Annexures to attach</div>
+                <div data-list="Annexures" data-placeholder="e.g. G – Report formats"></div>
+                <div class="sowb-hint mt-3"><i class="bi bi-pencil-square me-1"></i>Anything else? Use <strong>Additional terms</strong> below — it is printed just before the sign-off.</div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- Preview -->
+<div class="modal fade" id="sowPreviewModal" tabindex="-1" aria-labelledby="sowPreviewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content" style="border-radius:14px;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sowPreviewTitle"><i class="bi bi-eye me-1"></i>Scope of Work preview</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="background:#f1f5f9;">
+                <div class="sowb-paper"><div class="sow-doc"><div class="body rt" id="sowPreviewBody"></div></div></div>
+            </div>
+            <div class="modal-footer small text-muted justify-content-start">
+                Body only, not yet saved. Header, footer, watermark, client details and signatures are added in the print preview after saving.
+            </div>
+        </div>
+    </div>
+</div>

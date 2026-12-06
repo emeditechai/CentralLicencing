@@ -32,6 +32,7 @@
     <input type="hidden" asp-for="AgreementContent" id="contentHidden" />
     <input type="hidden" asp-for="ForQuotationId" />
     <input type="hidden" asp-for="CopyFromId" />
+    <input type="hidden" name="SowTemplateJson" id="sowTemplateJson" />
 
     @if (isNew && ViewBag.CopySources is List<ClientScopeOfWork> copySources && copySources.Any())
     {
@@ -101,7 +102,7 @@
                             <option value="">-- Select Client --</option>
                             @foreach (var p in parties)
                             {
-                                <option value="@p.Id" selected="@(Model.PartyId == p.Id)">@p.PartyName@(p.IsActive ? "" : " (inactive)")</option>
+                                <option value="@p.Id" data-contact="@p.ContactPerson" selected="@(Model.PartyId == p.Id)">@p.PartyName@(p.IsActive ? "" : " (inactive)")</option>
                             }
                         </select>
                         <span asp-validation-for="PartyId" class="text-danger small"></span>
@@ -135,10 +136,33 @@
             </div></div>
         </div>
 
+        <!-- How the agreement is written -->
+        <div class="col-12">
+            <div class="card"><div class="card-body p-3 d-flex flex-wrap align-items-center gap-3">
+                <span class="fw-semibold small">Write the agreement using</span>
+                <div class="btn-group" role="group" aria-label="How the agreement is written">
+                    <input type="radio" class="btn-check" name="UseTemplate" id="modeTemplate" value="true" autocomplete="off" @(Model.UseTemplate ? "checked" : "") />
+                    <label class="btn btn-sm btn-outline-primary" for="modeTemplate"><i class="bi bi-ui-checks-grid me-1"></i>eMeditechPlus SOW template</label>
+                    <input type="radio" class="btn-check" name="UseTemplate" id="modeFree" value="false" autocomplete="off" @(Model.UseTemplate ? "" : "checked") />
+                    <label class="btn btn-sm btn-outline-primary" for="modeFree"><i class="bi bi-text-paragraph me-1"></i>Free text</label>
+                </div>
+                <span class="text-muted small">Template: fill the standard sections (products, services, phases, deliverables, commercials…) and the document is generated. Free text: write the whole agreement yourself.</span>
+            </div></div>
+        </div>
+
+        <!-- Structured sections (template mode) -->
+        <div class="col-12" id="sowBuilderCard">
+            <div class="card"><div class="card-body p-4">
+                <span class="text-danger small d-block mb-2" data-valmsg-for="SowTemplateJson" data-valmsg-replace="true"></span>
+                <partial name="_SowTemplateBuilder" model="Model" />
+            </div></div>
+        </div>
+
         <!-- Content -->
         <div class="col-12">
             <div class="card"><div class="card-body p-4">
-                <label class="form-label fw-semibold" style="font-size:.82rem;">Scope of Work <span class="text-danger">*</span></label>
+                <label class="form-label fw-semibold" style="font-size:.82rem;" id="contentLabelFree">Scope of Work <span class="text-danger">*</span></label>
+                <label class="form-label fw-semibold d-none" style="font-size:.82rem;" id="contentLabelTemplate">Additional terms <span class="text-muted fw-normal">(optional — printed before the sign-off section)</span></label>
                 <div id="quillToolbar" style="border-radius:10px 10px 0 0;border:1px solid #dee2e6;">
                     <span class="ql-formats">
                         <select class="ql-header">
@@ -332,7 +356,59 @@
         .wm-lines span{display:block;height:4px;background:#e2e8f0;border-radius:2px;margin-bottom:9px;}
         .wm-lines span:nth-child(3n){width:70%;}
         #quillEditor .ql-editor img{max-width:100%;height:auto;}
+
+        /* Structured SOW builder */
+        .sowb-nav{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;}
+        .sowb-nav-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:7px 10px;font-size:.82rem;color:#334155;}
+        .sowb-nav-item:hover{background:#f1f5f9;}
+        .sowb-nav-item.active{background:#ede9fe;color:#4c1d95;font-weight:600;}
+        .sowb-nav-item i{color:#6366f1;}
+        .sowb-badge{margin-left:auto;font-size:.7rem;background:#e2e8f0;color:#334155;border-radius:10px;padding:0 7px;}
+        .sowb-badge:empty{display:none;}
+        .sowb-badge.warn{background:#fee2e2;color:#b91c1c;}
+        .sowb-pane{display:none;}
+        .sowb-pane.active{display:block;}
+        .sowb-h{font-weight:700;color:#1e293b;border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:10px;}
+        .sowb-sub{font-weight:600;font-size:.82rem;color:#1e293b;margin:14px 0 6px;}
+        .sowb-l{font-size:.75rem;color:#475569;margin-bottom:2px;display:block;}
+        .sowb-hint{font-size:.76rem;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;margin-bottom:10px;}
+        .sowb-grid{font-size:.8rem;min-width:640px;}
+        .sowb-grid th{font-size:.72rem;font-weight:600;color:#475569;background:#f8fafc;white-space:nowrap;}
+        .sowb-grid td{vertical-align:top;padding:3px;}
+        .sowb-grid textarea{min-height:34px;resize:vertical;}
+        .sowb-grid .sowb-c-check{width:30px;text-align:center;padding-top:9px;}
+        .sowb-grid .sowb-c-act{width:66px;white-space:nowrap;text-align:right;}
+        .sowb-grid tr.sowb-excluded td:not(.sowb-c-check):not(.sowb-c-act){opacity:.45;}
+        .sowb-calc{display:block;text-align:right;padding:5px 4px;font-weight:600;}
+        .sowb-totals{font-size:.82rem;}
+        .sowb-product{border:1px solid #e2e8f0;border-radius:10px;padding:10px;margin-bottom:8px;background:#fafafa;}
+        .sowb-product.on{border-color:#a5b4fc;background:#fff;box-shadow:0 1px 4px rgba(99,102,241,.12);}
+        .sowb-product:not(.on) .sowb-body{opacity:.5;}
+        .sowb-body{margin-top:8px;}
+        .sowb-modules{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+        .sowb-module{display:inline-flex;align-items:center;border:1px solid #e2e8f0;border-radius:16px;padding:2px 10px;font-size:.78rem;background:#fff;cursor:pointer;}
+        .sowb-module-add{width:220px;border-radius:16px;}
+        /* Document control: Field | Detail like the template */
+        .sowb-kv{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.84rem;margin-bottom:4px;}
+        .sowb-kv th,.sowb-kv td{border:1px solid #8EA9C1;padding:4px 8px;vertical-align:middle;}
+        .sowb-kv thead th{background:#1F4E79;color:#fff;font-weight:700;}
+        .sowb-kv tbody th{font-weight:500;color:#1e293b;background:#fff;}
+        .sowb-kv tbody th label{margin:0;font-weight:500;}
+        .sowb-kv td .form-control{border-color:transparent;background:#f8fafc;}
+        .sowb-kv td .form-select{border-color:transparent;background-color:#f8fafc;}
+        .sowb-kv td .form-control:focus,.sowb-kv td .form-select:focus{border-color:#86b7fe;background:#fff;}
+        .sowb-history td{font-size:.8rem;padding:3px 8px;}
+        .sowb-history tr.pending td{font-style:italic;color:#4338ca;background:#eef2ff;}
+        .sowb-history tr.pending td:first-child::before{content:"Next: ";font-weight:600;}
+        .sowb-kv-hint{font-size:.72rem;color:#64748b;margin-top:2px;}
+        .sowb-auto{font-size:.84rem;padding:4px 8px;background:#f1f5f9;border-radius:6px;color:#1e293b;}
+        .sowb-auto.empty{color:#94a3b8;font-style:italic;}
+        .sowb-howto{font-size:.8rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 12px;color:#334155;}
+        .sowb-howto summary{cursor:pointer;font-weight:600;color:#1F4E79;}
+        .sowb-howto[open] summary{margin-bottom:6px;}
+        .sowb-paper{background:#fff;max-width:210mm;margin:0 auto;padding:16mm 20mm;box-shadow:0 2px 12px rgba(0,0,0,.08);}
     </style>
+    <partial name="_ScopeOfWorkDocumentStyles" />
 }
 
 @section Scripts {
@@ -390,6 +466,9 @@
             status.textContent = text;
             status.className = 'small mt-1 ' + (isError ? 'text-danger' : 'text-muted');
         }
+
+        // Used by the template preview (additional terms).
+        window.sowGetContentHtml = () => (quill.getText().trim().length === 0 && !quill.root.querySelector('img')) ? '' : quill.getSemanticHTML();
 
         document.getElementById('sowForm').addEventListener('submit', function () {
             const hasImage = !!quill.root.querySelector('img');
@@ -551,4 +630,5 @@
         render();
     })();
     </script>
+    <script src="~/js/sow-builder.js" asp-append-version="true"></script>
 }

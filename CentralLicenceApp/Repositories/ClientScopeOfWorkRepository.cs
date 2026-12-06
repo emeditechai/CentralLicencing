@@ -34,6 +34,8 @@ namespace CentralLicenceApp.Repositories
         Task<int> CreateAsync(ClientScopeOfWork sow);
         Task<bool> UpdateAsync(ClientScopeOfWork sow);
         Task<bool> DeleteAsync(int id);
+        /// <summary>Replaces only the generated content and template data (e.g. to fill the document ID after insert).</summary>
+        Task UpdateGeneratedContentAsync(int id, string content, string? templateData);
     }
 
     public class ClientScopeOfWorkRepository : IClientScopeOfWorkRepository
@@ -61,7 +63,8 @@ namespace CentralLicenceApp.Repositories
             "096_ScopeOfWorkShareRevisionRequest.sql",
             "098_UniqueScopeOfWorkPerQuotation.sql",
             "099_ScopeOfWorkShareMergeDocuments.sql",
-            "100_ScopeOfWorkHeaderFooterSize.sql"
+            "100_ScopeOfWorkHeaderFooterSize.sql",
+            "101_ScopeOfWorkTemplateData.sql"
         };
 
         public async Task EnsureSchemaAsync()
@@ -161,12 +164,12 @@ namespace CentralLicenceApp.Repositories
                     (AgreementName, PartyId, ImplementationStartDate, ImplementationEndDate, GoLiveDate, AgreementContent,
                      HeaderImagePath, FooterImagePath, IsActive, CreatedBy, CreatedAt,
                      HeaderWidthPct, HeaderHeightMm, HeaderStretch, FooterWidthPct, FooterHeightMm, FooterStretch,
-                     WatermarkText, WatermarkOpacity)
+                     WatermarkText, WatermarkOpacity, SowTemplateData)
                 VALUES
                     (@AgreementName, @PartyId, @ImplementationStartDate, @ImplementationEndDate, @GoLiveDate, @AgreementContent,
                      @HeaderImagePath, @FooterImagePath, @IsActive, @CreatedBy, GETDATE(),
                      @HeaderWidthPct, @HeaderHeightMm, @HeaderStretch, @FooterWidthPct, @FooterHeightMm, @FooterStretch,
-                     @WatermarkText, @WatermarkOpacity);
+                     @WatermarkText, @WatermarkOpacity, @SowTemplateData);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);", sow, tx);
             await SaveSignatoriesAsync(conn, tx, id, sow.SignatoryUserIds);
             tx.Commit();
@@ -196,6 +199,7 @@ namespace CentralLicenceApp.Repositories
                     FooterStretch           = @FooterStretch,
                     WatermarkText           = @WatermarkText,
                     WatermarkOpacity        = @WatermarkOpacity,
+                    SowTemplateData         = @SowTemplateData,
                     IsActive                = @IsActive,
                     UpdatedBy               = @UpdatedBy,
                     UpdatedAt               = GETDATE()
@@ -204,6 +208,13 @@ namespace CentralLicenceApp.Repositories
             await SaveSignatoriesAsync(conn, tx, sow.Id, sow.SignatoryUserIds);
             tx.Commit();
             return true;
+        }
+
+        public async Task UpdateGeneratedContentAsync(int id, string content, string? templateData)
+        {
+            using var conn = CreateConnection();
+            await conn.ExecuteAsync("UPDATE ClientScopeOfWork SET AgreementContent = @content, SowTemplateData = @templateData WHERE Id = @id",
+                new { id, content, templateData });
         }
 
         public async Task<bool> DeleteAsync(int id)

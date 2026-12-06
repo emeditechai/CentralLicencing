@@ -19,8 +19,10 @@
     }.Where(x => x != null));
     string D(DateTime? d) => d.HasValue ? d.Value.ToString("dd MMM yyyy") : "—";
     var docDate = share?.SentAt ?? sow.UpdatedAt ?? sow.CreatedAt;
+    // Built from the eMeditechPlus SOW template (decided by the content shown, so frozen copies on links stay right).
+    var isTemplate = Model.Content?.Contains($"class=\"{CentralLicenceApp.Services.SowTemplateRenderer.RootClass}\"") == true;
 }
-<div class="sow-doc" style="@sow.WatermarkCss">
+<div class="sow-doc@(isTemplate ? " tpl" : "")" style="@sow.WatermarkCss">
     @if (mergedQuotation != null)
     {
         <section class="doc-part" aria-label="Quotation">
@@ -29,10 +31,11 @@
     }
 
     <section class="doc-part" aria-label="Scope of Work">
-    <div class="doc-title">Scope of Work Agreement</div>
+    <div class="doc-title">@(isTemplate ? "Scope of Work (SOW)" : "Scope of Work Agreement")</div>
     <div class="doc-sub">@Model.Title</div>
 
     <table class="info">
+        <colgroup><col style="width:22%" /><col style="width:28%" /><col style="width:22%" /><col style="width:28%" /></colgroup>
         <tr>
             <td class="k">Client</td>
             <td class="v" colspan="3">

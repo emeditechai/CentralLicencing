@@ -14,6 +14,12 @@
         if (CentralLicenceApp.Helpers.ImageDimensions.Read(file) is { Width: > 0 } dim)
             footerReserveMm = (int)Math.Ceiling(210.0 * (sow.FooterWidthPct ?? 100) / 100.0 * dim.Height / dim.Width) + 6;
     }
+    // Agreements built from the SOW template: Word margins (20 mm) and its running footer line
+    // "eMeditechPlus LLP | Document ID | Classification", read from the document shown (also right for signed copies).
+    var footerText = CentralLicenceApp.Services.SowTemplateRenderer.FooterTextFromHtml(Model.Content);
+    var isTemplate = footerText != null;
+    const int footerTextMm = 7;
+    var footReserve = (hasFooter ? footerReserveMm : (isTemplate ? 8 : 14)) + (isTemplate ? footerTextMm : 0);
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -38,6 +44,8 @@
 
         .foot{width:100%;}
         .foot-img{display:block;width:100%;max-height:24mm;object-fit:contain;}
+        .page.tpl .content{padding:0 20mm;}
+        .foot-text{margin:0 20mm;padding:1.5mm 0 3mm;border-top:.5pt solid #8EA9C1;font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#595959;text-align:center;}
 
         @@media screen{
             body{background:#d0d0d0;}
@@ -51,7 +59,7 @@
             body{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
             .no-print{display:none!important;}
             .page{min-height:0;display:block;}
-            .foot-space{height:@(hasFooter ? footerReserveMm + "mm" : "14mm");}
+            .foot-space{height:@(footReserve)mm;}
             .foot{position:fixed;left:0;right:0;bottom:0;}
         }
     </style>
@@ -79,7 +87,7 @@
     </div>
 }
 
-<div class="page">
+<div class="page@(isTemplate ? " tpl" : "")">
     <table class="frame">
         <thead>
             <tr><td>
@@ -106,9 +114,12 @@
         </tbody>
     </table>
 
-    @if (hasFooter)
+    @if (hasFooter || isTemplate)
     {
-        <div class="foot"><img class="foot-img" src="@Url.Content(sow.FooterImagePath!)" alt="Footer" style="@sow.FooterImgStyle" /></div>
+        <div class="foot">
+            @if (isTemplate) { <div class="foot-text">@footerText</div> }
+            @if (hasFooter) { <img class="foot-img" src="@Url.Content(sow.FooterImagePath!)" alt="Footer" style="@sow.FooterImgStyle" /> }
+        </div>
     }
 </div>
 

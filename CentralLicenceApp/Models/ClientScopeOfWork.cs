@@ -18,6 +18,9 @@ namespace CentralLicenceApp.Models
         public DateTime? ImplementationEndDate { get; set; }
         public DateTime? GoLiveDate { get; set; }
         public string AgreementContent { get; set; } = string.Empty;
+        /// <summary>JSON of <see cref="SowTemplateData"/> when built from the SOW template; null = free text.</summary>
+        public string? SowTemplateData { get; set; }
+        public bool IsTemplateBased => !string.IsNullOrWhiteSpace(SowTemplateData);
         public string? HeaderImagePath { get; set; }
         public string? FooterImagePath { get; set; }
 
@@ -151,8 +154,19 @@ namespace CentralLicenceApp.Models.ViewModels
         [Display(Name = "Proposed Go-Live Date")]
         public DateTime? GoLiveDate { get; set; }
 
+        /// <summary>Free text: the whole agreement. Template mode: the optional "Additional terms".</summary>
         [Display(Name = "Agreement Content")]
         public string? AgreementContent { get; set; }
+
+        /// <summary>True = build the agreement from the eMeditechPlus SOW template (structured sections).</summary>
+        public bool UseTemplate { get; set; } = true;
+
+        /// <summary>Posted JSON of <see cref="SowTemplateData"/> (template mode only).</summary>
+        public string? SowTemplateJson { get; set; }
+
+        /// <summary>Optional change summary for the version-history row this save adds (template mode).</summary>
+        [StringLength(300, ErrorMessage = "Change summary can be at most 300 characters")]
+        public string? VersionNote { get; set; }
 
         [Display(Name = "Is Active")]
         public bool IsActive { get; set; } = true;
