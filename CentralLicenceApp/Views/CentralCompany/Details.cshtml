@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = Model.CompanyName;
     var users = (List<CentralLicenceApp.Models.CentralUser>)ViewBag.Users;
+    var changes = ViewBag.ChangeLog as List<CentralLicenceApp.Models.CentralCompanyChange> ?? new();
 }
 <partial name="_CentralStyles" />
 <div class="cc-head">
@@ -15,13 +16,24 @@
         <div><div class="cc-label">Company ID</div><div class="cc-value">@Model.ID</div></div>
         <div><div class="cc-label">Company Code</div><div class="cc-value">@Model.CompanyCode</div></div>
         <div><div class="cc-label">Application Company ID</div><div class="cc-value">@Model.ApplicationCompanyID</div></div>
-        <div><div class="cc-label">API URL</div><div class="cc-value">@(string.IsNullOrWhiteSpace(Model.ApiUrl) ? "—" : Model.ApiUrl)</div></div>
-        <div><div class="cc-label">Web URL</div><div class="cc-value">
+        <div><div class="cc-label">API URL
+                <button type="button" class="btn btn-link p-0 ms-1 align-baseline cc-edit" asp-permission="CentralCompany:Edit" data-bs-toggle="modal" data-bs-target="#editUrlsModal"
+                        title="Edit API URL and Web URL (central only)" aria-label="Edit API URL and Web URL"><i class="bi bi-pencil-square"></i></button></div>
+            <div class="cc-value">@(string.IsNullOrWhiteSpace(Model.ApiUrl) ? "—" : Model.ApiUrl)</div></div>
+        <div><div class="cc-label">Web URL
+                <button type="button" class="btn btn-link p-0 ms-1 align-baseline cc-edit" asp-permission="CentralCompany:Edit" data-bs-toggle="modal" data-bs-target="#editUrlsModal"
+                        title="Edit API URL and Web URL (central only)" aria-label="Edit API URL and Web URL"><i class="bi bi-pencil-square"></i></button></div><div class="cc-value">
             @if (Model.WebLink != null) { <a href="@Model.WebLink" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right me-1"></i>@Model.WebUrl</a> }
             else { @(string.IsNullOrWhiteSpace(Model.WebUrl) ? "—" : Model.WebUrl) }
         </div></div>
-        <div><div class="cc-label">Valid From</div><div class="cc-value">@(Model.ValidFrom?.ToString("dd MMM yyyy") ?? "—")</div></div>
-        <div><div class="cc-label">Valid To</div><div class="cc-value">@(Model.ValidTo?.ToString("dd MMM yyyy") ?? "—")</div></div>
+        <div><div class="cc-label">Valid From
+                <button type="button" class="btn btn-link p-0 ms-1 align-baseline cc-edit" asp-permission="CentralCompany:Edit" data-bs-toggle="modal" data-bs-target="#editValidityModal"
+                        title="Edit validity (application and central)" aria-label="Edit validity"><i class="bi bi-pencil-square"></i></button></div>
+            <div class="cc-value">@(Model.ValidFrom?.ToString("dd MMM yyyy") ?? "—")</div></div>
+        <div><div class="cc-label">Valid To
+                <button type="button" class="btn btn-link p-0 ms-1 align-baseline cc-edit" asp-permission="CentralCompany:Edit" data-bs-toggle="modal" data-bs-target="#editValidityModal"
+                        title="Edit validity (application and central)" aria-label="Edit validity"><i class="bi bi-pencil-square"></i></button></div>
+            <div class="cc-value">@(Model.ValidTo?.ToString("dd MMM yyyy") ?? "—")</div></div>
         <div><div class="cc-label">Validity</div><div class="cc-value"><span class="badge rounded-pill" style="background:@Model.Validity.Background;color:@Model.Validity.Color;">@Model.Validity.Text</span></div></div>
         <div><div class="cc-label">Instance Key</div><div class="cc-value" title="Partly hidden">@Model.MaskedInstanceKey</div></div>
         <div><div class="cc-label">Database connection</div><div class="cc-value">@if (Model.HasConnectionString) { <span class="badge badge-ok rounded-pill">Configured</span> } else { <span class="badge badge-neu rounded-pill">Not configured</span> }</div></div>
@@ -39,6 +51,100 @@
     </div>
 </div>
 @Html.AntiForgeryToken()
+
+<!-- Edit API URL / Web URL (central only) -->
+<div class="modal fade" id="editUrlsModal" tabindex="-1" aria-labelledby="editUrlsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" asp-action="EditUrls" asp-route-id="@Model.ID" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title fw-semibold" id="editUrlsTitle"><i class="bi bi-link-45deg me-1" style="color:#6366f1;"></i>Edit URLs</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info py-2 small"><i class="bi bi-info-circle me-1"></i>Updates the <strong>central register only</strong>. The application keeps no copy of these.</div>
+                <div class="mb-3">
+                    <label for="apiUrl" class="form-label fw-semibold small">API URL</label>
+                    <input type="url" class="form-control" id="apiUrl" name="apiUrl" maxlength="500" value="@Model.ApiUrl" placeholder="http://server:port" />
+                </div>
+                <div class="mb-2">
+                    <label for="webUrl" class="form-label fw-semibold small">Web URL</label>
+                    <input type="url" class="form-control" id="webUrl" name="webUrl" maxlength="500" value="@Model.WebUrl" placeholder="https://ecare.hospital.in" />
+                </div>
+                <div class="small text-muted">Full addresses starting with http:// or https://. Leave empty to clear.
+                    <br /><i class="bi bi-exclamation-triangle text-warning me-1"></i>The application's next <em>Push to Central</em> may replace the Web URL with its own address.</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary"><i class="bi bi-check2 me-1"></i>Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Valid From / Valid To (application first, then central) -->
+<div class="modal fade" id="editValidityModal" tabindex="-1" aria-labelledby="editValidityTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" asp-action="EditValidity" asp-route-id="@Model.ID" id="editValidityForm" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title fw-semibold" id="editValidityTitle"><i class="bi bi-calendar-range me-1" style="color:#6366f1;"></i>Edit validity</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2 small">
+                    <i class="bi bi-exclamation-triangle me-1"></i>Updates the <strong>application database first</strong> (company #@Model.ApplicationCompanyID, code @Model.CompanyCode),
+                    then the central register. Web sign-in for this company's users is refused outside these dates.
+                    @if (!Model.HasConnectionString) { <div class="mt-1 text-danger fw-semibold">No application connection is configured, so this can't be saved.</div> }
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label for="validFrom" class="form-label fw-semibold small">Valid From *</label>
+                        <input type="date" class="form-control" id="validFrom" name="validFrom" required value="@Model.ValidFrom?.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-6">
+                        <label for="validTo" class="form-label fw-semibold small">Valid To *</label>
+                        <input type="date" class="form-control" id="validTo" name="validTo" required value="@Model.ValidTo?.ToString("yyyy-MM-dd")" />
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-1 mt-2" aria-label="Quick extend">
+                    <span class="small text-muted me-1 align-self-center">Extend Valid To:</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-extend="3">+3 months</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-extend="6">+6 months</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-extend="12">+1 year</button>
+                </div>
+                <div class="text-danger small mt-2" id="validityError" role="alert" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="validitySave" @(Model.HasConnectionString ? "" : "disabled")><i class="bi bi-check2 me-1"></i>Save to application &amp; central</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (changes.Any())
+{
+    <div class="cc-panel mb-3">
+        <div class="cc-panel-head">Change history</div>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0" style="font-size:.85rem;">
+                <thead><tr><th class="ps-3">When</th><th>Field</th><th>From</th><th>To</th><th>Updated in</th><th class="pe-3">By</th></tr></thead>
+                <tbody>
+                    @foreach (var c in changes)
+                    {
+                        <tr>
+                            <td class="ps-3 text-nowrap">@c.ChangedAt.ToString("dd MMM yyyy hh:mm tt")</td>
+                            <td>@c.FieldName</td>
+                            <td class="text-muted" style="word-break:break-all;">@(c.OldValue ?? "—")</td>
+                            <td style="word-break:break-all;">@(c.NewValue ?? "—")</td>
+                            <td>@(c.AppliedTo == "Central" ? "Central" : "Application + Central")</td>
+                            <td class="pe-3">@c.ChangedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
 
 <div class="cc-panel">
     <div class="cc-panel-head">
@@ -118,6 +224,25 @@
 
     // Hide again when the user leaves the tab.
     document.addEventListener('visibilitychange', () => { if (document.hidden && shown) hide(); });
+})();
+
+// Validity dialog: quick extend + checks (the server checks again)
+(function () {
+    const form = document.getElementById('editValidityForm');
+    if (!form) return;
+    const from = document.getElementById('validFrom'), to = document.getElementById('validTo'), err = document.getElementById('validityError');
+    form.querySelectorAll('[data-extend]').forEach(b => b.addEventListener('click', () => {
+        const base = to.value ? new Date(to.value + 'T00:00:00') : new Date();
+        base.setMonth(base.getMonth() + parseInt(b.dataset.extend, 10));
+        // local date (toISOString would shift a day in time zones ahead of UTC, e.g. IST)
+        to.value = base.getFullYear() + '-' + String(base.getMonth() + 1).padStart(2, '0') + '-' + String(base.getDate()).padStart(2, '0');
+    }));
+    form.addEventListener('submit', e => {
+        err.textContent = '';
+        if (!from.value || !to.value) { err.textContent = 'Valid From and Valid To are both required.'; e.preventDefault(); return; }
+        if (to.value < from.value) { err.textContent = "Valid To can't be before Valid From."; e.preventDefault(); return; }
+        document.getElementById('validitySave').disabled = true;
+    });
 })();
 </script>
 }

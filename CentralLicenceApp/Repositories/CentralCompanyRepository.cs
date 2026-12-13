@@ -22,12 +22,70 @@ namespace CentralLicenceApp.Repositories
 
         public async Task EnsureMenuAsync()
         {
-            var path = Helpers.SqlScriptPath.Resolve("088_AddCentralCompanyMenu.sql");
-            if (!File.Exists(path)) return;
             using var conn = CreateConnection();
-            var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
-            foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
-                if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            foreach (var script in new[] { "088_AddCentralCompanyMenu.sql", "102_CentralCompanyEdit.sql" })
+            {
+                var path = Helpers.SqlScriptPath.Resolve(script);
+                if (!File.Exists(path)) continue;
+                var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+                foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            }
+        }
+
+        public async Task<bool> UpdateUrlsAsync(int companyId, string? apiUrl, string? webUrl, string? changedBy)
+        {
+            using var conn = CreateConnection();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            var old = await conn.QuerySingleOrDefaultAsync<(string? CompanyCode, string? ApiUrl, string? WebUrl)>(
+                "SELECT CompanyCode, ApiUrl, WebUrl FROM Central_Company WITH (UPDLOCK) WHERE ID = @companyId", new { companyId }, tx);
+            if (old == default) { tx.Rollback(); return false; }
+
+            await conn.ExecuteAsync("UPDATE Central_Company SET ApiUrl = @apiUrl, WebUrl = @webUrl, ModifiedDate = GETDATE() WHERE ID = @companyId",
+                new { companyId, apiUrl, webUrl }, tx);
+            await LogAsync(conn, tx, companyId, old.CompanyCode, "ApiUrl", old.ApiUrl, apiUrl, "Central", changedBy);
+            await LogAsync(conn, tx, companyId, old.CompanyCode, "WebUrl", old.WebUrl, webUrl, "Central", changedBy);
+            tx.Commit();
+            return true;
+        }
+
+        public async Task<bool> UpdateValidityAsync(int companyId, DateTime validFrom, DateTime validTo, string appliedTo, string? changedBy)
+        {
+            using var conn = CreateConnection();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            var old = await conn.QuerySingleOrDefaultAsync<(string? CompanyCode, DateTime? ValidFrom, DateTime? ValidTo)>(
+                "SELECT CompanyCode, ValidFrom, ValidTo FROM Central_Company WITH (UPDLOCK) WHERE ID = @companyId", new { companyId }, tx);
+            if (old == default) { tx.Rollback(); return false; }
+
+            await conn.ExecuteAsync("UPDATE Central_Company SET ValidFrom = @validFrom, ValidTo = @validTo, ModifiedDate = GETDATE() WHERE ID = @companyId",
+                new { companyId, validFrom = validFrom.Date, validTo = validTo.Date }, tx);
+            await LogAsync(conn, tx, companyId, old.CompanyCode, "ValidFrom", old.ValidFrom?.ToString("yyyy-MM-dd"), validFrom.ToString("yyyy-MM-dd"), appliedTo, changedBy);
+            await LogAsync(conn, tx, companyId, old.CompanyCode, "ValidTo", old.ValidTo?.ToString("yyyy-MM-dd"), validTo.ToString("yyyy-MM-dd"), appliedTo, changedBy);
+            tx.Commit();
+            return true;
+        }
+
+        public async Task<List<CentralCompanyChange>> GetChangeLogAsync(int companyId, int take = 20)
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<CentralCompanyChange>(@"
+                IF OBJECT_ID('dbo.CentralCompanyChangeLog') IS NOT NULL
+                    SELECT TOP (@take) FieldName, OldValue, NewValue, AppliedTo, ChangedBy, ChangedAt
+                    FROM CentralCompanyChangeLog WHERE CentralCompanyId = @companyId ORDER BY ChangedAt DESC, Id DESC",
+                new { companyId, take })).ToList();
+        }
+
+        /// <summary>One audit row per field that actually changed.</summary>
+        private static Task LogAsync(SqlConnection conn, SqlTransaction tx, int companyId, string? code, string field,
+                                     string? oldValue, string? newValue, string appliedTo, string? changedBy)
+        {
+            if (string.Equals(oldValue ?? "", newValue ?? "", StringComparison.Ordinal)) return Task.CompletedTask;
+            return conn.ExecuteAsync(@"
+                INSERT INTO CentralCompanyChangeLog (CentralCompanyId, CompanyCode, FieldName, OldValue, NewValue, AppliedTo, ChangedBy)
+                VALUES (@companyId, @code, @field, @oldValue, @newValue, @appliedTo, @changedBy)",
+                new { companyId, code, field, oldValue, newValue, appliedTo, changedBy }, tx);
         }
 
         public async Task<List<CentralCompany>> GetCompaniesAsync(string? search)

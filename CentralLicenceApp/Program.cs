@@ -137,6 +137,8 @@ builder.Services.AddScoped<IWhatsAppService, WhatsAppService>();
 builder.Services.AddSingleton<IWhatsAppEmailNotifier, WhatsAppEmailNotifier>();
 // Licences › Central Company (read-only view of Central_Company / Central_Users)
 builder.Services.AddScoped<ICentralCompanyRepository>(_ => new CentralCompanyRepository(connStr));
+// Central Company › edit validity: writes Valid From / Valid To to the company's application database (EMR CompanyMaster)
+builder.Services.AddScoped<IApplicationCompanyValidityService, ApplicationCompanyValidityService>();
 
 // Client Enquiry module
 builder.Services.AddScoped<IEnquiryRepository>(_ => new EnquiryRepository(connStr));

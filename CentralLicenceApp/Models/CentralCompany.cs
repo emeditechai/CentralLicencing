@@ -72,4 +72,15 @@ namespace CentralLicenceApp.Models
             return value.Length <= 8 ? new string('•', value.Length) : value[..6] + "••••" + value[^2..];
         }
     }
+
+    /// <summary>Row of CentralCompanyChangeLog (who changed which field, from what to what).</summary>
+    public class CentralCompanyChange
+    {
+        public string FieldName { get; set; } = string.Empty;
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+        public string AppliedTo { get; set; } = string.Empty;
+        public string? ChangedBy { get; set; }
+        public DateTime ChangedAt { get; set; }
+    }
 }
