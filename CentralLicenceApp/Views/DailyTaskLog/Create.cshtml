@@ -171,6 +171,17 @@
                         </div>
                     }
                 </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="clientSelect">Client <span style="color:#94a3b8;font-weight:400;font-size:.78rem;">(optional)</span></label>
+                    <select name="Task.EnquiryClientId" id="clientSelect" class="form-select" aria-describedby="clientHelp">
+                        <option value="">-- None --</option>
+                        @foreach (var c in Model.Clients)
+                        {
+                            <option value="@c.Id" selected="@(task.EnquiryClientId == c.Id)">@c.Label</option>
+                        }
+                    </select>
+                    <div id="clientHelp" style="font-size:.72rem;color:#94a3b8;margin-top:4px;">From Enquiry Clients. Leave as None if the task isn't for a client.</div>
+                </div>
                 <div class="col-md-6" id="projectSection">
                     <label class="form-label">Project / Module</label>
                     <select name="Task.ProjectModuleId" id="projectSelect" class="form-select">

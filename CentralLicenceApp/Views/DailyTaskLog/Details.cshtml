@@ -187,7 +187,7 @@
 </div>
 
 <!-- ─── Reference Card ─── -->
-@if (Model.TicketId.HasValue || Model.ProjectModuleId.HasValue)
+@if (Model.TicketId.HasValue || Model.ProjectModuleId.HasValue || Model.EnquiryClientId.HasValue)
 {
     <div class="td-card">
         <div class="card-body">
@@ -205,6 +205,17 @@
                             {
                                 <span class="ms-2" style="font-size:.82rem;color:#475569;">@Model.TicketSubject</span>
                             }
+                        </div>
+                    </div>
+                }
+                @if (Model.EnquiryClientId.HasValue)
+                {
+                    <div class="col-md-6">
+                        <div class="td-field-label">Client</div>
+                        <div class="td-field-value">
+                            <span style="background:#e0f2fe;color:#0369a1;font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:8px;">
+                                <i class="bi bi-building me-1"></i>@Model.EnquiryClientName@(string.IsNullOrWhiteSpace(Model.EnquiryClientCode) ? "" : $" ({Model.EnquiryClientCode})")
+                            </span>
                         </div>
                     </div>
                 }

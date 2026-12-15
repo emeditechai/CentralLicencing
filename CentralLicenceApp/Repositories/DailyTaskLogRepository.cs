@@ -19,7 +19,8 @@ namespace CentralLicenceApp.Repositories
 
         private const string BaseSelectSql = @"
             SELECT t.Id, t.UserId, t.AssignedToUserId, t.TaskDate, t.TaskTypeId, t.TaskCategoryId,
-                   t.TaskTitle, t.TaskNumber, t.Description, t.TicketId, t.ProjectModuleId,
+                   t.TaskTitle, t.TaskNumber, t.Description, t.TicketId, t.ProjectModuleId, t.EnquiryClientId,
+                   ec.CompanyName AS EnquiryClientName, ec.ClientCode AS EnquiryClientCode,
                    t.TimeSpentMinutes, t.Status, t.PriorityId, t.CreatedAt, t.UpdatedAt,
                    u.FullName AS UserName,
                    au.FullName AS AssignedToUserName,
@@ -39,6 +40,7 @@ namespace CentralLicenceApp.Repositories
             INNER JOIN TaskCategoryMaster tc ON tc.Id = t.TaskCategoryId
             LEFT JOIN HelpDeskTicket tk ON tk.Id = t.TicketId
             LEFT JOIN ProjectModuleMaster pm ON pm.Id = t.ProjectModuleId
+            LEFT JOIN EnquiryClient ec ON ec.Id = t.EnquiryClientId
             LEFT JOIN TicketPriorityMaster pr ON pr.Id = t.PriorityId
             OUTER APPLY (
                 SELECT SUM(TimeSpentMinutes) AS TotalTime,
@@ -53,7 +55,7 @@ namespace CentralLicenceApp.Repositories
             ) commentTag";
 
         public async Task<IEnumerable<DailyTaskLog>> GetTasksAsync(int userId, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null)
+            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null, int? enquiryClientId = null)
         {
             using var conn = CreateConnection();
             await ((SqlConnection)conn).OpenAsync();
@@ -63,14 +65,14 @@ namespace CentralLicenceApp.Repositories
             p.Add("UserId", userId);
             p.Add("CurrentUserFullName", currentUserFullName);
 
-            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId);
+            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId, enquiryClientId);
             sql += " ORDER BY ISNULL(tlog.LastLogDate, t.TaskDate) DESC, t.CreatedAt DESC";
 
             return await conn.QueryAsync<DailyTaskLog>(sql, p);
         }
 
         public async Task<IEnumerable<DailyTaskLog>> GetAssignedTasksAsync(int userId, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null)
+            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null, int? enquiryClientId = null)
         {
             using var conn = CreateConnection();
             await ((SqlConnection)conn).OpenAsync();
@@ -78,7 +80,8 @@ namespace CentralLicenceApp.Repositories
             // Uses user-scoped time log aggregation so agent sees only their own logged time
             var sql = @"
             SELECT t.Id, t.UserId, t.AssignedToUserId, t.TaskDate, t.TaskTypeId, t.TaskCategoryId,
-                   t.TaskTitle, t.TaskNumber, t.Description, t.TicketId, t.ProjectModuleId,
+                   t.TaskTitle, t.TaskNumber, t.Description, t.TicketId, t.ProjectModuleId, t.EnquiryClientId,
+                   ec.CompanyName AS EnquiryClientName, ec.ClientCode AS EnquiryClientCode,
                    t.TimeSpentMinutes, t.Status, t.PriorityId, t.CreatedAt, t.UpdatedAt,
                    u.FullName AS UserName,
                    au.FullName AS AssignedToUserName,
@@ -98,6 +101,7 @@ namespace CentralLicenceApp.Repositories
             INNER JOIN TaskCategoryMaster tc ON tc.Id = t.TaskCategoryId
             LEFT JOIN HelpDeskTicket tk ON tk.Id = t.TicketId
             LEFT JOIN ProjectModuleMaster pm ON pm.Id = t.ProjectModuleId
+            LEFT JOIN EnquiryClient ec ON ec.Id = t.EnquiryClientId
             LEFT JOIN TicketPriorityMaster pr ON pr.Id = t.PriorityId
             OUTER APPLY (
                 SELECT SUM(TimeSpentMinutes) AS TotalTime,
@@ -115,14 +119,14 @@ namespace CentralLicenceApp.Repositories
             p.Add("UserId", userId);
             p.Add("CurrentUserFullName", currentUserFullName);
 
-            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId);
+            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId, enquiryClientId);
             sql += " ORDER BY ISNULL(tlog.LastLogDate, t.TaskDate) DESC, t.CreatedAt DESC";
 
             return await conn.QueryAsync<DailyTaskLog>(sql, p);
         }
 
         public async Task<IEnumerable<DailyTaskLog>> GetTeamTasksAsync(IEnumerable<int> userIds, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, int? userFilter, string? search, int? priorityId = null)
+            int? taskTypeId, int? categoryId, string? status, int? userFilter, string? search, int? priorityId = null, int? enquiryClientId = null)
         {
             using var conn = CreateConnection();
             await ((SqlConnection)conn).OpenAsync();
@@ -139,7 +143,7 @@ namespace CentralLicenceApp.Repositories
                 p.Add("UserFilter", userFilter.Value);
             }
 
-            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId);
+            AppendFilters(ref sql, p, from, to, taskTypeId, categoryId, status, search, priorityId, enquiryClientId);
             sql += " ORDER BY ISNULL(tlog.LastLogDate, t.TaskDate) DESC, t.CreatedAt DESC";
 
             return await conn.QueryAsync<DailyTaskLog>(sql, p);
@@ -161,15 +165,15 @@ namespace CentralLicenceApp.Repositories
 
             const string sql = @"
                 INSERT INTO DailyTaskLog (UserId, AssignedToUserId, TaskDate, TaskTypeId, TaskCategoryId, TaskTitle, TaskNumber,
-                    Description, TicketId, ProjectModuleId, TimeSpentMinutes, Status, PriorityId, CreatedAt)
+                    Description, TicketId, ProjectModuleId, TimeSpentMinutes, Status, PriorityId, CreatedAt, EnquiryClientId)
                 VALUES (@UserId, @AssignedToUserId, @TaskDate, @TaskTypeId, @TaskCategoryId, @TaskTitle, @TaskNumber,
-                    @Description, @TicketId, @ProjectModuleId, @TimeSpentMinutes, @Status, @PriorityId, GETDATE());
+                    @Description, @TicketId, @ProjectModuleId, @TimeSpentMinutes, @Status, @PriorityId, GETDATE(), @EnquiryClientId);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
             return await conn.ExecuteScalarAsync<int>(sql, new
             {
                 task.UserId, task.AssignedToUserId, task.TaskDate, task.TaskTypeId, task.TaskCategoryId,
                 task.TaskTitle, task.TaskNumber, task.Description, task.TicketId, task.ProjectModuleId,
-                task.TimeSpentMinutes, task.Status, task.PriorityId
+                task.TimeSpentMinutes, task.Status, task.PriorityId, task.EnquiryClientId
             });
         }
 
@@ -182,13 +186,13 @@ namespace CentralLicenceApp.Repositories
                     AssignedToUserId = @AssignedToUserId,
                     TaskDate = @TaskDate, TaskTypeId = @TaskTypeId, TaskCategoryId = @TaskCategoryId,
                     TaskTitle = @TaskTitle, Description = @Description, TicketId = @TicketId,
-                    ProjectModuleId = @ProjectModuleId, Status = @Status, PriorityId = @PriorityId, UpdatedAt = GETDATE()
+                    ProjectModuleId = @ProjectModuleId, Status = @Status, PriorityId = @PriorityId, EnquiryClientId = @EnquiryClientId, UpdatedAt = GETDATE()
                 WHERE Id = @Id";
             return await conn.ExecuteAsync(sql, new
             {
                 task.Id, task.AssignedToUserId, task.TaskDate, task.TaskTypeId, task.TaskCategoryId,
                 task.TaskTitle, task.Description, task.TicketId, task.ProjectModuleId,
-                task.Status, task.PriorityId
+                task.Status, task.PriorityId, task.EnquiryClientId
             }) > 0;
         }
 
@@ -438,7 +442,7 @@ namespace CentralLicenceApp.Repositories
             using var conn = CreateConnection();
             await ((SqlConnection)conn).OpenAsync();
 
-            var scripts = new[] { "062_CreateDailyTaskLogTables.sql", "081_CreateTaskAttachmentTable.sql", "082_CreateTaskCommentTable.sql", "083_AddTaskNumberToDailyTaskLog.sql", "085_AddPriorityToDailyTaskLog.sql", "087_CreateTaskCommentAttachmentTable.sql" };
+            var scripts = new[] { "062_CreateDailyTaskLogTables.sql", "081_CreateTaskAttachmentTable.sql", "082_CreateTaskCommentTable.sql", "083_AddTaskNumberToDailyTaskLog.sql", "085_AddPriorityToDailyTaskLog.sql", "087_CreateTaskCommentAttachmentTable.sql", "104_AddEnquiryClientToDailyTaskLog.sql" };
             foreach (var scriptFile in scripts)
             {
                 var scriptPath = Helpers.SqlScriptPath.Resolve(scriptFile);
@@ -570,9 +574,31 @@ namespace CentralLicenceApp.Repositories
             return $"{fyPrefix}{(maxNumber + 1):D6}";
         }
 
-        private static void AppendFilters(ref string sql, DynamicParameters p,
-            DateTime? from, DateTime? to, int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId)
+        /// <summary>Active enquiry clients, plus <paramref name="includeId"/> (a task's current client) even if inactive.</summary>
+        public async Task<List<Models.ViewModels.TaskClientOption>> GetClientOptionsAsync(int? includeId = null)
         {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<Models.ViewModels.TaskClientOption>(@"
+                SELECT Id, CompanyName, ClientCode, IsActive FROM EnquiryClient
+                WHERE IsActive = 1 OR Id = @includeId ORDER BY CompanyName", new { includeId })).ToList();
+        }
+
+        /// <summary>Clients used on at least one task (filter list), so old/inactive ones stay filterable.</summary>
+        public async Task<List<Models.ViewModels.TaskClientOption>> GetClientsUsedOnTasksAsync()
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<Models.ViewModels.TaskClientOption>(@"
+                IF COL_LENGTH('dbo.DailyTaskLog','EnquiryClientId') IS NOT NULL
+                    SELECT ec.Id, ec.CompanyName, ec.ClientCode, ec.IsActive FROM EnquiryClient ec
+                    WHERE EXISTS (SELECT 1 FROM DailyTaskLog t WHERE t.EnquiryClientId = ec.Id)
+                    ORDER BY ec.CompanyName")).ToList();
+        }
+
+        private static void AppendFilters(ref string sql, DynamicParameters p,
+            DateTime? from, DateTime? to, int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId,
+            int? enquiryClientId = null)
+        {
+            if (enquiryClientId.HasValue) { sql += " AND t.EnquiryClientId = @EnquiryClientId"; p.Add("EnquiryClientId", enquiryClientId.Value); }
             if (from.HasValue) { sql += " AND t.TaskDate >= @From"; p.Add("From", from.Value); }
             if (to.HasValue) { sql += " AND t.TaskDate <= @To"; p.Add("To", to.Value); }
             if (taskTypeId.HasValue) { sql += " AND t.TaskTypeId = @TaskTypeId"; p.Add("TaskTypeId", taskTypeId.Value); }

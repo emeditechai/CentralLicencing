@@ -13,6 +13,9 @@ namespace CentralLicenceApp.Models.ViewModels
         public string? StatusFilter { get; set; }
         public int? PriorityFilter { get; set; }
         public List<TicketPriorityMaster> Priorities { get; set; } = new();
+        /// <summary>Client (Enquiry Client) filter and its options.</summary>
+        public int? ClientFilter { get; set; }
+        public List<TaskClientOption> Clients { get; set; } = new();
         public int? UserFilter { get; set; }
         public string? SearchTerm { get; set; }
 
@@ -44,6 +47,8 @@ namespace CentralLicenceApp.Models.ViewModels
         public List<ProjectModuleMaster> Projects { get; set; } = new();
         public List<UserMaster> AssignableUsers { get; set; } = new();
         public List<TicketPriorityMaster> Priorities { get; set; } = new();
+        /// <summary>Active enquiry clients (+ the task's current one) for the optional Client field.</summary>
+        public List<TaskClientOption> Clients { get; set; } = new();
         public bool IsEdit { get; set; }
 
         // Attachment upload (Create & Edit)
@@ -71,5 +76,15 @@ namespace CentralLicenceApp.Models.ViewModels
         public int TotalMinutes { get; set; }
         public int DevMinutes { get; set; }
         public int SupportMinutes { get; set; }
+    }
+
+    /// <summary>Enquiry Client shown in the task Client dropdown / filter.</summary>
+    public class TaskClientOption
+    {
+        public int Id { get; set; }
+        public string CompanyName { get; set; } = string.Empty;
+        public string? ClientCode { get; set; }
+        public bool IsActive { get; set; }
+        public string Label => CompanyName + (string.IsNullOrWhiteSpace(ClientCode) ? "" : $" ({ClientCode})") + (IsActive ? "" : " (inactive)");
     }
 }

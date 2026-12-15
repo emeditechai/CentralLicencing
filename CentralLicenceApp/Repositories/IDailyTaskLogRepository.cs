@@ -7,11 +7,11 @@ namespace CentralLicenceApp.Repositories
     {
         // Task CRUD
         Task<IEnumerable<DailyTaskLog>> GetTasksAsync(int userId, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null);
+            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null, int? enquiryClientId = null);
         Task<IEnumerable<DailyTaskLog>> GetAssignedTasksAsync(int userId, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null);
+            int? taskTypeId, int? categoryId, string? status, string? search, int? priorityId = null, int? enquiryClientId = null);
         Task<IEnumerable<DailyTaskLog>> GetTeamTasksAsync(IEnumerable<int> userIds, string currentUserFullName, DateTime? from, DateTime? to,
-            int? taskTypeId, int? categoryId, string? status, int? userFilter, string? search, int? priorityId = null);
+            int? taskTypeId, int? categoryId, string? status, int? userFilter, string? search, int? priorityId = null, int? enquiryClientId = null);
         Task<DailyTaskLog?> GetByIdAsync(int id, string currentUserFullName = "");
         Task<int> CreateAsync(DailyTaskLog task);
         Task<bool> UpdateAsync(DailyTaskLog task);
@@ -63,5 +63,7 @@ namespace CentralLicenceApp.Repositories
         Task<int> AddCommentAsync(TaskComment comment);
         Task AddCommentAttachmentAsync(TaskCommentAttachment attachment);
         Task<TaskCommentAttachment?> GetCommentAttachmentAsync(int id);
+        Task<List<Models.ViewModels.TaskClientOption>> GetClientOptionsAsync(int? includeId = null);
+        Task<List<Models.ViewModels.TaskClientOption>> GetClientsUsedOnTasksAsync();
     }
 }

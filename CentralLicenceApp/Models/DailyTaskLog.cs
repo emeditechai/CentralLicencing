@@ -13,6 +13,11 @@ namespace CentralLicenceApp.Models
         public string? Description { get; set; }
         public int? TicketId { get; set; }
         public int? ProjectModuleId { get; set; }
+        /// <summary>Optional client (Enquiry Client) the task is for.</summary>
+        public int? EnquiryClientId { get; set; }
+        /// <summary>Joined for display.</summary>
+        public string? EnquiryClientName { get; set; }
+        public string? EnquiryClientCode { get; set; }
         public int TimeSpentMinutes { get; set; }
         public string Status { get; set; } = "Pending";
         public int? PriorityId { get; set; }

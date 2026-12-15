@@ -159,6 +159,13 @@
                 @foreach (var p in Model.Priorities) { <option value="@p.Id" selected="@(Model.PriorityFilter == p.Id)">@p.PriorityName</option> }
             </select>
         </div>
+        <div class="col-md-2 col-sm-4">
+            <label class="form-label mb-1" style="font-size:.72rem;font-weight:700;color:#64748b;text-transform:uppercase;" for="clientFilter">Client</label>
+            <select name="client" id="clientFilter" class="form-select form-select-sm">
+                <option value="">All Clients</option>
+                @foreach (var c in Model.Clients) { <option value="@c.Id" selected="@(Model.ClientFilter == c.Id)">@c.Label</option> }
+            </select>
+        </div>
         @if (Model.IsManagerView && Model.TeamMembers.Any())
         {
             <div class="col-md-2 col-sm-4">
@@ -242,6 +249,10 @@ else
                                     <div style="font-size:.73rem;color:#94a3b8;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@t.Description</div>
                                 }
                                 <div style="font-size:.68rem;color:#94a3b8;margin-top:2px;"><i class="bi bi-calendar3 me-1"></i>@t.TaskDate.ToString("dd MMM yyyy")</div>
+                                @if (!string.IsNullOrWhiteSpace(t.EnquiryClientName))
+                                {
+                                    <div style="font-size:.7rem;color:#0369a1;margin-top:2px;"><i class="bi bi-building me-1"></i>@t.EnquiryClientName</div>
+                                }
                             </td>
                             <td><span class="tl-type-badge @typeCls">@t.TaskTypeName</span></td>
                             <td><span class="tl-cat-badge">@t.TaskCategoryName</span></td>

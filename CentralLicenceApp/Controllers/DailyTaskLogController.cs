@@ -47,7 +47,7 @@ namespace CentralLicenceApp.Controllers
 
         // ── My Tasks ──
         public async Task<IActionResult> Index(DateTime? from, DateTime? to,
-            int? taskType, int? category, string? status, string? search, int? priority)
+            int? taskType, int? category, string? status, string? search, int? priority, int? client)
         {
             var currentUser = await GetCurrentUserAsync();
             if (currentUser == null) return Challenge();
@@ -55,8 +55,8 @@ namespace CentralLicenceApp.Controllers
 
             var isAgent = !IsAdminOrTicketAdmin;
             var tasks = isAgent
-                ? (await _taskRepo.GetAssignedTasksAsync(userId, currentUser.FullName ?? "", from, to, taskType, category, status, search, priority)).ToList()
-                : (await _taskRepo.GetTasksAsync(userId, currentUser.FullName ?? "", from, to, taskType, category, status, search, priority)).ToList();
+                ? (await _taskRepo.GetAssignedTasksAsync(userId, currentUser.FullName ?? "", from, to, taskType, category, status, search, priority, client)).ToList()
+                : (await _taskRepo.GetTasksAsync(userId, currentUser.FullName ?? "", from, to, taskType, category, status, search, priority, client)).ToList();
             var summary = isAgent
                 ? await _taskRepo.GetAssignedSummaryAsync(userId, from, to)
                 : await _taskRepo.GetSummaryAsync(userId, from, to);
@@ -72,6 +72,8 @@ namespace CentralLicenceApp.Controllers
                 CategoryFilter = category,
                 StatusFilter = status,
                 PriorityFilter = priority,
+                ClientFilter = client,
+                Clients = await _taskRepo.GetClientsUsedOnTasksAsync(),
                 Priorities = (await _priorityRepo.GetAllAsync()).OrderBy(p => p.SortOrder).ToList(),
                 SearchTerm = search,
                 TaskTypes = taskTypes,
@@ -98,7 +100,7 @@ namespace CentralLicenceApp.Controllers
 
         // ── Team View ──
         public async Task<IActionResult> TeamView(DateTime? from, DateTime? to,
-            int? taskType, int? category, string? status, int? user, string? search, int? priority)
+            int? taskType, int? category, string? status, int? user, string? search, int? priority, int? client)
         {
             var currentUser = await GetCurrentUserAsync();
             if (currentUser == null) return Challenge();
@@ -126,7 +128,7 @@ namespace CentralLicenceApp.Controllers
                 }
             }
 
-            var tasks = (await _taskRepo.GetTeamTasksAsync(teamIds, currentUser.FullName ?? "", from, to, taskType, category, status, user, search, priority)).ToList();
+            var tasks = (await _taskRepo.GetTeamTasksAsync(teamIds, currentUser.FullName ?? "", from, to, taskType, category, status, user, search, priority, client)).ToList();
             var summary = await _taskRepo.GetTeamSummaryAsync(teamIds, from, to);
             var taskTypes = (await _taskRepo.GetTaskTypesAsync()).ToList();
             var categories = (await _taskRepo.GetTaskCategoriesAsync()).ToList();
@@ -140,6 +142,8 @@ namespace CentralLicenceApp.Controllers
                 CategoryFilter = category,
                 StatusFilter = status,
                 PriorityFilter = priority,
+                ClientFilter = client,
+                Clients = await _taskRepo.GetClientsUsedOnTasksAsync(),
                 Priorities = (await _priorityRepo.GetAllAsync()).OrderBy(p => p.SortOrder).ToList(),
                 UserFilter = user,
                 SearchTerm = search,
@@ -193,6 +197,13 @@ namespace CentralLicenceApp.Controllers
             if (!await IsSelectablePriorityAsync(model.Task.PriorityId, null))
             {
                 TempData["Error"] = "Please select a valid Priority.";
+                var vm = await BuildFormViewModelAsync(model.Task);
+                return View(vm);
+            }
+
+            if (!await IsSelectableClientAsync(model.Task.EnquiryClientId, null))
+            {
+                TempData["Error"] = "The selected client doesn't exist or is inactive.";
                 var vm = await BuildFormViewModelAsync(model.Task);
                 return View(vm);
             }
@@ -440,6 +451,15 @@ namespace CentralLicenceApp.Controllers
                 return View("Create", vm);
             }
 
+            if (!await IsSelectableClientAsync(model.Task.EnquiryClientId, existing.EnquiryClientId))
+            {
+                TempData["Error"] = "The selected client doesn't exist or is inactive.";
+                model.Task.Id = id;
+                var vmClient = await BuildFormViewModelAsync(model.Task, isEdit: true);
+                vmClient.ExistingAttachments = (await _taskRepo.GetAttachmentsAsync(id)).ToList();
+                return View("Create", vmClient);
+            }
+
             model.Task.Id = id;
             model.Task.UserId = existing.UserId;
 
@@ -481,6 +501,14 @@ namespace CentralLicenceApp.Controllers
 
             if (existing.ProjectModuleId != model.Task.ProjectModuleId)
                 changes.Add("Project / Module changed");
+
+            if (existing.EnquiryClientId != model.Task.EnquiryClientId)
+            {
+                var newClient = model.Task.EnquiryClientId.HasValue
+                    ? (await _taskRepo.GetClientOptionsAsync(model.Task.EnquiryClientId)).FirstOrDefault(c => c.Id == model.Task.EnquiryClientId)?.CompanyName
+                    : null;
+                changes.Add($"Client: \"{existing.EnquiryClientName ?? "—"}\" → \"{newClient ?? "—"}\"");
+            }
 
             if (existing.TicketId != model.Task.TicketId)
                 changes.Add("Linked Ticket changed");
@@ -755,8 +783,16 @@ namespace CentralLicenceApp.Controllers
                 Projects = (await _taskRepo.GetProjectsAsync()).ToList(),
                 AssignableUsers = (await _taskRepo.GetAssignableUsersAsync()).ToList(),
                 Priorities = await GetPriorityOptionsAsync(task.PriorityId),
+                Clients = await _taskRepo.GetClientOptionsAsync(task.EnquiryClientId),
                 IsEdit = isEdit
             };
+        }
+
+        /// <summary>Optional client: none, an active enquiry client, or the task's current one (even if since deactivated).</summary>
+        private async Task<bool> IsSelectableClientAsync(int? clientId, int? currentClientId)
+        {
+            if (!clientId.HasValue) return true;
+            return (await _taskRepo.GetClientOptionsAsync(currentClientId)).Any(c => c.Id == clientId.Value);
         }
 
         // Active priorities, plus the task's current one if it has since been deactivated.
