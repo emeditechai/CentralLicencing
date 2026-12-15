@@ -400,6 +400,22 @@ else
         });
     }
 
+    /** Styled confirm dialog. Resolves true when the user confirms. */
+    function showAppConfirm(options) {
+        const o = options || {};
+        return Swal.fire({
+            ...swalTheme,
+            icon: o.icon || 'question',
+            title: o.title || 'Are you sure?',
+            html: o.html || '',
+            showCancelButton: true,
+            confirmButtonText: o.confirmText || 'Yes',
+            cancelButtonText: o.cancelText || 'Cancel',
+            reverseButtons: true,
+            focusCancel: !!o.focusCancel
+        }).then(r => r.isConfirmed);
+    }
+
     function wireSweetConfirmations() {
         document.querySelectorAll('form[data-swal-confirm]').forEach(function (form) {
             form.addEventListener('submit', function (event) {

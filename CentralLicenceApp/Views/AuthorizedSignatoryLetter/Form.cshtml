@@ -250,7 +250,7 @@
                 const box = document.getElementById(input.dataset.preview);
                 const file = input.files[0];
                 if (!file) return;
-                if (file.size > MAX_IMAGE_BYTES) { alert('Image must be 5 MB or smaller.'); input.value = ''; return; }
+                if (file.size > MAX_IMAGE_BYTES) { showAppAlert('warning', 'Image too large', 'Image must be 5 MB or smaller.'); input.value = ''; return; }
                 box.innerHTML = '';
                 const img = document.createElement('img');
                 img.src = URL.createObjectURL(file);

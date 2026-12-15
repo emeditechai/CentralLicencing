@@ -473,8 +473,8 @@
     });
 
     // ── Delete Existing Attachment (Edit mode) ──
-    function deleteAttachment(attId, taskId) {
-        if (!confirm('Delete this attachment? This cannot be undone.')) return;
+    async function deleteAttachment(attId, taskId) {
+        if (!(await showAppConfirm({ icon: 'warning', title: 'Delete this attachment?', html: 'This cannot be undone.', confirmText: 'Yes, delete', focusCancel: true }))) return;
         var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
         var fd = new FormData();
         fd.append('id', attId);
@@ -490,7 +490,7 @@
                         setTimeout(function () { row.remove(); }, 300);
                     }
                 } else {
-                    alert(d.message || 'Failed to delete.');
+                    showAppAlert('error', 'Could not delete', d.message || 'Failed to delete.');
                 }
             });
     }

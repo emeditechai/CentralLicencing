@@ -481,10 +481,10 @@
         const copyBtn = document.getElementById('copyBtn');
         if (copyFrom && copyBtn) {
             copyFrom.addEventListener('change', () => copyBtn.disabled = !copyFrom.value);
-            copyBtn.addEventListener('click', () => {
+            copyBtn.addEventListener('click', async () => {
                 if (!copyFrom.value) return;
                 const hasText = quill.getText().trim().length > 0;
-                if (hasText && !confirm('Replace what you have entered with the selected scope of work?')) return;
+                if (hasText && !(await showAppConfirm({ icon: 'warning', title: 'Replace what you entered?', html: 'The form will be filled from the selected scope of work.', confirmText: 'Replace' }))) return;
                 const p = new URLSearchParams({ copyFromId: copyFrom.value });
                 const q = document.querySelector('input[name="ForQuotationId"]')?.value;
                 const party = document.getElementById('PartyId')?.value;
@@ -563,8 +563,8 @@
                 const box = document.getElementById(input.dataset.preview);
                 const file = input.files[0];
                 if (!file) return;
-                if (!extOk(file)) { alert('Only @imageTypes images are allowed.'); input.value = ''; return; }
-                if (file.size > MAX_IMAGE_BYTES) { alert('Image must be 5 MB or smaller.'); input.value = ''; return; }
+                if (!extOk(file)) { showAppAlert('warning', 'Image not allowed', 'Only @imageTypes images are allowed.'); input.value = ''; return; }
+                if (file.size > MAX_IMAGE_BYTES) { showAppAlert('warning', 'Image too large', 'Image must be 5 MB or smaller.'); input.value = ''; return; }
                 box.innerHTML = '';
                 const img = document.createElement('img');
                 img.src = URL.createObjectURL(file);
