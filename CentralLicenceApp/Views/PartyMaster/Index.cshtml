@@ -49,6 +49,10 @@
                                         </div>
                                         <div>
                                             <div class="fw-semibold" style="font-size:.875rem;">@item.PartyName</div>
+                                            @if (item.EnquiryClientId.HasValue)
+                                            {
+                                                <div class="text-muted" style="font-size:.72rem;"><i class="bi bi-link-45deg"></i> Enquiry client: @item.EnquiryClientName</div>
+                                            }
                                             @if (!string.IsNullOrWhiteSpace(item.ContactPerson))
                                             {
                                                 <div class="text-muted" style="font-size:.75rem;">@item.ContactPerson</div>

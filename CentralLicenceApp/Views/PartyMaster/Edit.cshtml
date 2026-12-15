@@ -14,6 +14,16 @@
 <div class="card" style="max-width:720px;">
     <div class="card-body p-4">
         <form asp-action="Edit" asp-permission="PartyMaster:Edit" asp-route-id="@Model.Id" method="post">
+            @if (Model.EnquiryClientId.HasValue)
+            {
+                <div class="alert alert-light border py-2 small mb-3"><i class="bi bi-link-45deg me-1"></i>Created from enquiry client
+                    <strong>@ViewBag.EnquiryClientName</strong>@(string.IsNullOrWhiteSpace(ViewBag.EnquiryClientCode as string) ? "" : $" ({ViewBag.EnquiryClientCode})") — this link can't be changed.</div>
+            }
+            else
+            {
+                <div class="alert alert-warning py-2 small mb-3"><i class="bi bi-info-circle me-1"></i>Not linked to an enquiry client (created before parties came from enquiry clients).
+                    <a href="#linkEnquiryClient" class="fw-semibold">Link it now</a>.</div>
+            }
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="Id" />
             <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.83rem;"></div>
@@ -71,5 +81,42 @@
         </form>
     </div>
 </div>
+
+@if (!Model.EnquiryClientId.HasValue)
+{
+    var sources = ViewBag.EnquiryClients as List<CentralLicenceApp.Models.PartySourceClient> ?? new();
+    // Pre-select the client whose name matches this party (most common case for older data).
+    var match = sources.FirstOrDefault(c => string.Equals(c.CompanyName?.Trim(), Model.PartyName?.Trim(), StringComparison.OrdinalIgnoreCase));
+    <div class="card mt-3" id="linkEnquiryClient" style="max-width:720px;border:2px solid #f59e0b;">
+        <div class="card-body p-4">
+            <div class="fw-semibold mb-1" style="color:#1e293b;"><i class="bi bi-link-45deg me-1" style="color:#d97706;"></i>Link to an Enquiry Client</div>
+            <p class="text-muted small mb-3">Connect this older party to its enquiry client. Only the link is saved — the party's details above are not changed.
+                One enquiry client can be linked to only one party, and once linked it can't be changed.</p>
+            @if (sources.Any())
+            {
+                <form asp-action="LinkEnquiryClient" asp-route-id="@Model.Id" asp-permission="PartyMaster:Edit" method="post" class="d-flex gap-2 flex-wrap"
+                      data-swal-confirm="true" data-swal-title="Link this enquiry client?"
+                      data-swal-text="The link is permanent and the client can't be used for another party." data-swal-confirm-button="Yes, link">
+                    @Html.AntiForgeryToken()
+                    <select name="enquiryClientId" class="form-select" style="border-radius:10px;max-width:480px;" aria-label="Enquiry client to link" required>
+                        <option value="">-- Select an enquiry client --</option>
+                        @foreach (var c in sources)
+                        {
+                            <option value="@c.Id" selected="@(match?.Id == c.Id)">@c.CompanyName@(string.IsNullOrWhiteSpace(c.ClientCode) ? "" : $" ({c.ClientCode})")@(string.IsNullOrWhiteSpace(c.ContactName) ? "" : $" · {c.ContactName}")</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-warning fw-semibold" style="border-radius:10px;"><i class="bi bi-link-45deg me-1"></i>Link</button>
+                </form>
+                @if (match != null) { <div class="small text-success mt-2"><i class="bi bi-check2 me-1"></i>Matched by name: @match.CompanyName</div> }
+                <div class="small text-muted mt-1">Showing active enquiry clients that don't have a party yet.</div>
+            }
+            else
+            {
+                <div class="alert alert-light border py-2 small mb-0">No enquiry client is available — every active client already has a party.
+                    Add the client in <a asp-controller="EnquiryClient" asp-action="Index" class="fw-semibold">Enquiry Clients</a> first.</div>
+            }
+        </div>
+    </div>
+}
 
 @section Scripts { <partial name="_ValidationScriptsPartial" /> }

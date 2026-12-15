@@ -1,21 +1,65 @@
 @model CentralLicenceApp.Models.ViewModels.PartyMasterFormViewModel
 @{
     ViewData["Title"] = "New Party";
+    var sources = ViewBag.EnquiryClients as List<CentralLicenceApp.Models.PartySourceClient> ?? new();
+    var chosen = Model.EnquiryClientId.HasValue;
+    var chosenName = chosen ? Model.PartyName : null;
 }
 
 <div class="d-flex align-items-center gap-3 mb-4">
     <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;"><i class="bi bi-arrow-left"></i></a>
     <div>
         <h4 class="fw-bold mb-0" style="color:#1e293b;">New Party</h4>
-        <p class="text-muted mb-0" style="font-size:.85rem;">Add a client / party for quotations and invoices</p>
+        <p class="text-muted mb-0" style="font-size:.85rem;">A party is created from an Enquiry Client — one party per client</p>
     </div>
 </div>
 
+<!-- Step 1: copy from an Enquiry Client (required) -->
+<div class="card mb-3" style="max-width:720px;@(chosen ? "" : "border:2px solid #6366f1;")">
+    <div class="card-body p-4">
+        <div class="fw-semibold mb-1" style="color:#1e293b;"><i class="bi bi-files me-1" style="color:#6366f1;"></i>Copy from Enquiry Client <span class="text-danger">*</span></div>
+        <p class="text-muted small mb-3">Parties can't be created on their own. Pick the enquiry client — its details are copied below, and the client can't be used for another party.</p>
+        @if (sources.Any())
+        {
+            <div class="d-flex gap-2 flex-wrap">
+                <select id="copyFromClient" class="form-select" style="border-radius:10px;max-width:520px;" aria-label="Enquiry client to copy from">
+                    <option value="">-- Select an enquiry client --</option>
+                    @foreach (var c in sources)
+                    {
+                        <option value="@c.Id" selected="@(Model.EnquiryClientId == c.Id)">@c.CompanyName@(string.IsNullOrWhiteSpace(c.ClientCode) ? "" : $" ({c.ClientCode})")@(string.IsNullOrWhiteSpace(c.ContactName) ? "" : $" · {c.ContactName}")</option>
+                    }
+                </select>
+                <button type="button" id="copyFromBtn" class="btn btn-outline-primary" style="border-radius:10px;" disabled><i class="bi bi-clipboard-check me-1"></i>Copy</button>
+            </div>
+            <div class="small text-muted mt-2">Showing active enquiry clients that don't have a party yet.</div>
+        }
+        else if (!chosen)
+        {
+            <div class="alert alert-warning py-2 small mb-0">
+                <i class="bi bi-info-circle me-1"></i>No enquiry client is available — every active client already has a party.
+                Add the client first in <a asp-controller="EnquiryClient" asp-action="Index" class="fw-semibold">Enquiry Clients</a>.
+            </div>
+        }
+        @if (chosen)
+        {
+            <div class="mt-3"><span class="badge rounded-pill" style="background:#e0e7ff;color:#3730a3;font-size:.8rem;"><i class="bi bi-check2 me-1"></i>Copied from enquiry client: @chosenName</span></div>
+        }
+        <span asp-validation-for="EnquiryClientId" class="text-danger small d-block mt-2"></span>
+    </div>
+</div>
+
+<!-- Step 2: review / adjust the copied details -->
 <div class="card" style="max-width:720px;">
     <div class="card-body p-4">
         <form asp-action="Create" asp-permission="PartyMaster:Create" method="post">
             @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="EnquiryClientId" />
             <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.83rem;"></div>
+            @if (!chosen)
+            {
+                <div class="text-muted small mb-3"><i class="bi bi-lock me-1"></i>Choose an enquiry client above to fill in and save the party.</div>
+            }
+            <fieldset @(chosen ? "" : "disabled")>
 
             <div class="row g-3">
                 <div class="col-md-12">
@@ -61,8 +105,9 @@
                 </div>
             </div>
 
+            </fieldset>
             <div class="d-flex gap-2 mt-4">
-                <button type="submit" class="btn text-white px-4" style="background:#6366f1;border:none;border-radius:10px;">
+                <button type="submit" class="btn text-white px-4" style="background:#6366f1;border:none;border-radius:10px;" @(chosen ? "" : "disabled")>
                     <i class="bi bi-check-lg me-1"></i> Save Party
                 </button>
                 <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;">Cancel</a>
@@ -71,4 +116,21 @@
     </div>
 </div>
 
-@section Scripts { <partial name="_ValidationScriptsPartial" /> }
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+    (function () {
+        const sel = document.getElementById('copyFromClient');
+        const btn = document.getElementById('copyFromBtn');
+        if (!sel || !btn) return;
+        const current = '@(Model.EnquiryClientId?.ToString() ?? "")';
+        const sync = () => btn.disabled = !sel.value || sel.value === current;
+        sel.addEventListener('change', sync);
+        btn.addEventListener('click', () => {
+            if (!sel.value) return;
+            window.location = '@Url.Action("Create")?enquiryClientId=' + encodeURIComponent(sel.value);
+        });
+        sync();
+    })();
+    </script>
+}

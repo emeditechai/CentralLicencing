@@ -319,6 +319,17 @@ using (var scope = app.Services.CreateScope())
         logger.LogWarning(ex, "Authorized Signatory Letter seeding encountered an error (non-blocking).");
     }
 
+    // Party Master ← Enquiry Client link (1:1)
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IPartyMasterRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Party Master enquiry-client link seeding encountered an error (non-blocking).");
+    }
+
     // Ensure Business Unit › Client Scope of Work Agreement tables + menu exist
     try
     {

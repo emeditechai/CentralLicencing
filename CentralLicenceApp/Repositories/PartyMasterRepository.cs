@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Data;
 using System.Threading.Tasks;
@@ -19,25 +20,71 @@ namespace CentralLicenceApp.Repositories
 
         private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
+        private const string PartySelect = @"
+            SELECT p.*, ec.CompanyName AS EnquiryClientName, ec.ClientCode AS EnquiryClientCode
+            FROM PartyMaster p
+            LEFT JOIN EnquiryClient ec ON ec.Id = p.EnquiryClientId";
+
+        public async Task EnsureSchemaAsync()
+        {
+            var path = Helpers.SqlScriptPath.Resolve("103_PartyMasterFromEnquiryClient.sql");
+            if (!System.IO.File.Exists(path)) return;
+            using var conn = CreateConnection();
+            var sql = (await System.IO.File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+            foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+        }
+
+        private const string SourceSelect = @"
+            SELECT ec.Id, ec.ClientCode, ec.CompanyName, ec.GSTIN, ec.Address, ec.City, ec.State, ec.IsActive,
+                   pc.Name AS ContactName, pc.Mobile AS ContactMobile, pc.Email AS ContactEmail,
+                   p.Id AS UsedByPartyId, p.PartyName AS UsedByPartyName
+            FROM EnquiryClient ec
+            OUTER APPLY (SELECT TOP 1 c.Name, c.Mobile, c.Email FROM EnquiryClientContact c
+                         WHERE c.EnquiryClientId = ec.Id ORDER BY c.IsPrimary DESC, c.Id) pc
+            LEFT JOIN PartyMaster p ON p.EnquiryClientId = ec.Id";
+
+        public async Task<List<PartySourceClient>> GetAvailableEnquiryClientsAsync()
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<PartySourceClient>(
+                SourceSelect + " WHERE ec.IsActive = 1 AND p.Id IS NULL ORDER BY ec.CompanyName")).ToList();
+        }
+
+        public async Task<PartySourceClient?> GetEnquiryClientAsync(int enquiryClientId)
+        {
+            using var conn = CreateConnection();
+            return await conn.QuerySingleOrDefaultAsync<PartySourceClient>(SourceSelect + " WHERE ec.Id = @enquiryClientId", new { enquiryClientId });
+        }
+
+        public async Task<bool> LinkEnquiryClientAsync(int partyId, int enquiryClientId)
+        {
+            using var conn = CreateConnection();
+            // Only an unlinked party; the unique index enforces 1:1 on the client side.
+            return await conn.ExecuteAsync(
+                "UPDATE PartyMaster SET EnquiryClientId = @enquiryClientId WHERE Id = @partyId AND EnquiryClientId IS NULL",
+                new { partyId, enquiryClientId }) > 0;
+        }
+
         public async Task<IEnumerable<PartyMaster>> GetAllAsync()
         {
             using var conn = CreateConnection();
             return await conn.QueryAsync<PartyMaster>(
-                "SELECT * FROM PartyMaster ORDER BY PartyName");
+                PartySelect + " ORDER BY p.PartyName");
         }
 
         public async Task<IEnumerable<PartyMaster>> GetAllActiveAsync()
         {
             using var conn = CreateConnection();
             return await conn.QueryAsync<PartyMaster>(
-                "SELECT * FROM PartyMaster WHERE IsActive = 1 ORDER BY PartyName");
+                PartySelect + " WHERE p.IsActive = 1 ORDER BY p.PartyName");
         }
 
         public async Task<PartyMaster?> GetByIdAsync(int id)
         {
             using var conn = CreateConnection();
             return await conn.QuerySingleOrDefaultAsync<PartyMaster>(
-                "SELECT * FROM PartyMaster WHERE Id = @Id", new { Id = id });
+                PartySelect + " WHERE p.Id = @Id", new { Id = id });
         }
 
         public async Task<int> CreateAsync(PartyMaster party)
@@ -45,8 +92,8 @@ namespace CentralLicenceApp.Repositories
             using var conn = CreateConnection();
             party.CreatedAt = DateTime.Now;
             const string sql = @"
-                INSERT INTO PartyMaster (PartyName, ContactPerson, Mobile, Email, Address, GSTINNo, PANNo, IsActive, CreatedAt)
-                VALUES (@PartyName, @ContactPerson, @Mobile, @Email, @Address, @GSTINNo, @PANNo, @IsActive, @CreatedAt);
+                INSERT INTO PartyMaster (PartyName, ContactPerson, Mobile, Email, Address, GSTINNo, PANNo, IsActive, CreatedAt, EnquiryClientId)
+                VALUES (@PartyName, @ContactPerson, @Mobile, @Email, @Address, @GSTINNo, @PANNo, @IsActive, @CreatedAt, @EnquiryClientId);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
             return await conn.ExecuteScalarAsync<int>(sql, party);
         }

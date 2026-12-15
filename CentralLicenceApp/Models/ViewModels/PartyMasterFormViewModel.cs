@@ -6,6 +6,10 @@ namespace CentralLicenceApp.Models.ViewModels
     {
         public int Id { get; set; }
 
+        /// <summary>Required for a new party: the Enquiry Client it is copied from (1:1).</summary>
+        [Display(Name = "Enquiry Client")]
+        public int? EnquiryClientId { get; set; }
+
         [Required(ErrorMessage = "Party Name is required")]
         [StringLength(150)]
         [Display(Name = "Party Name")]
