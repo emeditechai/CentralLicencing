@@ -1,0 +1,51 @@
+@model List<CentralLicenceApp.Models.CampaignTemplate>
+@{
+    ViewData["Title"] = "Campaign templates";
+}
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-3">
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+        <div>
+            <h4 class="fw-bold mb-0" style="color:#1e293b;">Campaign templates</h4>
+            <p class="text-muted mb-0" style="font-size:.85rem;">Reusable designs: message (rich text) and a picture</p>
+        </div>
+    </div>
+    <a asp-action="CreateTemplate" asp-permission="Campaign:Create" class="btn text-white" style="background:#6d28d9;border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>New Template</a>
+</div>
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table tbl-clean mb-0">
+                <thead><tr><th class="ps-3">Template</th><th>Preview</th><th>Picture</th><th>Status</th><th>Used</th><th class="pe-3">Actions</th></tr></thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-layout-text-window fs-1 d-block mb-2"></i>No templates yet</td></tr>
+                    }
+                    @foreach (var t in Model)
+                    {
+                        var preview = CentralLicenceApp.Helpers.HtmlText.Truncate(CentralLicenceApp.Helpers.HtmlText.ToPlainText(t.BodyHtml).Replace('\n', ' '), 90);
+                        <tr>
+                            <td class="ps-3"><div class="fw-semibold">@t.Name</div><div class="text-muted" style="font-size:.75rem;">@t.Subject</div></td>
+                            <td class="text-muted" style="font-size:.82rem;max-width:340px;">@(string.IsNullOrEmpty(preview) ? "—" : preview)</td>
+                            <td>@if (!string.IsNullOrEmpty(t.ImagePath)) { <img src="@Url.Content(t.ImagePath)" alt="" style="height:36px;border-radius:6px;object-fit:cover;" /> } else { <span class="text-muted">—</span> }</td>
+                            <td>@if (t.IsActive) { <span class="badge badge-ok rounded-pill">Active</span> } else { <span class="badge badge-neu rounded-pill">Inactive</span> }</td>
+                            <td style="font-size:.82rem;">@t.CampaignCount campaign(s)</td>
+                            <td class="pe-3">
+                                <div class="d-flex gap-1">
+                                    <a asp-action="Create" asp-route-templateId="@t.Id" asp-permission="Campaign:Create" class="btn btn-sm btn-outline-primary" style="border-radius:7px;" title="New campaign from this template"><i class="bi bi-send"></i></a>
+                                    <a asp-action="EditTemplate" asp-route-id="@t.Id" asp-permission="Campaign:Edit" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Edit"><i class="bi bi-pencil"></i></a>
+                                    <form asp-action="DeleteTemplate" asp-route-id="@t.Id" method="post" asp-permission="Campaign:Delete"
+                                          data-swal-confirm="true" data-swal-title="Delete template?" data-swal-text="Campaigns already created keep their own copy." data-swal-confirm-button="Yes, delete">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

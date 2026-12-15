@@ -1,0 +1,100 @@
+@model CentralLicenceApp.Models.Campaign
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = Model.Name;
+    var recipients = ViewBag.Recipients as List<CampaignRecipient> ?? new();
+    var inProgress = Model.Status is CampaignStatuses.Queued or CampaignStatuses.Sending;
+    string Badge(string s) => s switch
+    {
+        DeliveryStatuses.Sent => "<span class='badge rounded-pill' style='background:#dcfce7;color:#15803d;'>Sent</span>",
+        DeliveryStatuses.Failed => "<span class='badge rounded-pill' style='background:#fee2e2;color:#b91c1c;'>Failed</span>",
+        DeliveryStatuses.Pending => "<span class='badge rounded-pill' style='background:#fef3c7;color:#b45309;'>Pending</span>",
+        DeliveryStatuses.Skipped => "<span class='badge rounded-pill' style='background:#f1f5f9;color:#64748b;'>Skipped</span>",
+        _ => "<span class='text-muted'>—</span>"
+    };
+    var done = Model.TotalRecipients - Model.PendingCount;
+    var pct = Model.TotalRecipients == 0 ? 0 : (int)Math.Round(100.0 * done / Model.TotalRecipients);
+}
+@if (inProgress)
+{
+    @* Refresh while sending so progress is visible. *@
+    <script>setTimeout(function () { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', function () { location.reload(); }, { once: true }); }, 10000);</script>
+}
+
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@Model.Name</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">
+            @(Model.Channel == CampaignChannels.Both ? "Email + WhatsApp" : Model.Channel) · @CampaignAudiences.Label(Model.Audience)@(Model.SelectionMode == "Selected" ? " (chosen)" : "")
+            · by @Model.CreatedByName, @Model.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+        </p>
+    </div>
+    <span class="badge rounded-pill px-3 py-2 ms-auto" style="font-size:.8rem;@Model.StatusStyle">@Model.Status</span>
+    @if (Model.CanCancel)
+    {
+        <form asp-action="StopCampaign" asp-route-id="@Model.Id" method="post" asp-permission="Campaign:Edit"
+              data-swal-confirm="true" data-swal-title="Cancel this campaign?" data-swal-text="Nothing will be sent." data-swal-confirm-button="Yes, cancel">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-danger btn-sm" style="border-radius:8px;"><i class="bi bi-x-circle me-1"></i>Cancel campaign</button>
+        </form>
+    }
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Recipients</div><div class="fs-3 fw-bold">@Model.TotalRecipients</div></div></div></div>
+    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Sent</div><div class="fs-3 fw-bold text-success">@Model.SentCount</div></div></div></div>
+    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Failed</div><div class="fs-3 fw-bold @(Model.FailedCount > 0 ? "text-danger" : "")">@Model.FailedCount</div></div></div></div>
+    <div class="col-md-3"><div class="card h-100"><div class="card-body"><div class="text-muted small">Skipped</div><div class="fs-3 fw-bold text-muted">@Model.SkippedCount</div></div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-body">
+    @if (Model.Status == CampaignStatuses.Scheduled)
+    {
+        <div><i class="bi bi-clock me-1"></i>Scheduled for <strong>@Model.ScheduledAt?.ToString("dddd, dd MMM yyyy, hh:mm tt")</strong>. You can cancel it until then.</div>
+    }
+    else if (inProgress)
+    {
+        <div class="mb-2 small">@(Model.Status == CampaignStatuses.Queued ? "Starting shortly…" : $"Sending… {done} of {Model.TotalRecipients} done") (this page refreshes every 10 seconds)</div>
+        <div class="progress" role="progressbar" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100" style="height:10px;"><div class="progress-bar" style="width:@pct%;background:#6d28d9;"></div></div>
+    }
+    else if (Model.Status == CampaignStatuses.Cancelled)
+    {
+        <div class="text-muted"><i class="bi bi-x-circle me-1"></i>Cancelled on @Model.CancelledAt?.ToString("dd MMM yyyy, hh:mm tt"). Nothing was sent.</div>
+    }
+    else
+    {
+        <div><i class="bi bi-check2-circle me-1 text-success"></i>Finished @Model.CompletedAt?.ToString("dd MMM yyyy, hh:mm tt").
+            <span class="text-muted small">Email "Sent" means handed to the mail server; any bounce is listed in Email Logs.</span></div>
+    }
+</div></div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <div class="card h-100"><div class="card-header fw-semibold">Message</div><div class="card-body">
+            @if (CampaignChannels.HasEmail(Model.Channel)) { <div class="small text-muted mb-2">Subject: <strong class="text-dark">@(string.IsNullOrWhiteSpace(Model.Subject) ? Model.Name : Model.Subject)</strong></div> }
+            <div class="border rounded-3 p-3" style="font-size:.9rem;">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(Model.BodyHtml))</div>
+            @if (!string.IsNullOrEmpty(Model.ImagePath)) { <img src="@Url.Content(Model.ImagePath)" alt="Campaign picture" class="mt-2 rounded-3" style="max-width:100%;max-height:220px;" /> }
+        </div></div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card h-100"><div class="card-header fw-semibold">Delivery (@recipients.Count)</div>
+            <div class="table-responsive" style="max-height:520px;overflow:auto;">
+                <table class="table table-sm mb-0" style="font-size:.82rem;">
+                    <thead style="position:sticky;top:0;background:#fff;"><tr><th class="ps-3">Person</th><th>Email</th><th>WhatsApp</th><th class="pe-3">Note</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in recipients)
+                        {
+                            <tr>
+                                <td class="ps-3"><div class="fw-semibold">@r.Name</div><div class="text-muted">@r.Company</div></td>
+                                <td>@Html.Raw(Badge(r.EmailStatus))<div class="text-muted">@r.Email</div></td>
+                                <td>@Html.Raw(Badge(r.WhatsAppStatus))<div class="text-muted">@r.Mobile</div></td>
+                                <td class="pe-3 text-muted" style="max-width:240px;">@r.Error</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

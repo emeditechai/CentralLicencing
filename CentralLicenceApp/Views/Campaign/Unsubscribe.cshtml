@@ -1,0 +1,32 @@
+@{
+    Layout = "~/Views/ScopeOfWorkPortal/_PortalLayout.cshtml";
+    ViewData["Title"] = "Unsubscribe";
+    var valid = ViewBag.Valid is true;
+    var done = ViewBag.Done is true;
+    var channel = ViewBag.Channel as string;
+}
+<div class="portal-card p-5 text-center mx-auto" style="max-width:520px;">
+    @if (!valid)
+    {
+        <i class="bi bi-link-45deg text-secondary" style="font-size:2.6rem;" aria-hidden="true"></i>
+        <h1 class="h4 fw-bold mt-3">Link not valid</h1>
+        <p class="text-muted mb-0">Please use the complete unsubscribe link from the message you received.</p>
+    }
+    else if (done)
+    {
+        <i class="bi bi-check-circle text-success" style="font-size:2.6rem;" aria-hidden="true"></i>
+        <h1 class="h4 fw-bold mt-3">You're unsubscribed</h1>
+        <p class="text-muted mb-0">@(channel == "WhatsApp" ? "WhatsApp number" : "Email") <strong>@ViewBag.Address</strong> won't receive our campaign messages any more.</p>
+    }
+    else
+    {
+        <i class="bi bi-envelope-slash text-secondary" style="font-size:2.6rem;" aria-hidden="true"></i>
+        <h1 class="h4 fw-bold mt-3">Unsubscribe?</h1>
+        <p class="text-muted">Stop campaign messages to @(channel == "WhatsApp" ? "WhatsApp number" : "email") <strong>@ViewBag.Address</strong>.</p>
+        <form method="post" action="@Url.Action("Confirm", "CampaignOptOut")">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="t" value="@ViewBag.Token" />
+            <button type="submit" class="btn btn-danger px-4">Yes, unsubscribe</button>
+        </form>
+    }
+</div>

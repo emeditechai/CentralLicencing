@@ -1,0 +1,16 @@
+@* Rich text toolbar shared by the template and campaign editors (no inline images: the picture is a separate attachment). *@
+<div id="quillToolbar" style="border-radius:10px 10px 0 0;border:1px solid #dee2e6;">
+    <span class="ql-formats">
+        <select class="ql-header"><option selected></option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select>
+        <select class="ql-size"><option value="small"></option><option selected></option><option value="large"></option><option value="huge"></option></select>
+    </span>
+    <span class="ql-formats"><button class="ql-bold"></button><button class="ql-italic"></button><button class="ql-underline"></button><button class="ql-strike"></button></span>
+    <span class="ql-formats"><select class="ql-color"></select><select class="ql-background"></select></span>
+    <span class="ql-formats"><select class="ql-align"></select></span>
+    <span class="ql-formats"><button class="ql-list" value="ordered"></button><button class="ql-list" value="bullet"></button></span>
+    <span class="ql-formats"><button class="ql-link"></button><button class="ql-clean"></button></span>
+    <span class="ql-formats">
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2 ms-1" style="width:auto;font-size:.75rem;" data-insert="{{Name}}" title="Insert the person's name">+ Name</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2 ms-1" style="width:auto;font-size:.75rem;" data-insert="{{Company}}" title="Insert the company name">+ Company</button>
+    </span>
+</div>

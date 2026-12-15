@@ -29,7 +29,9 @@ namespace CentralLicenceApp.Services
         private static readonly string[] SkippedEmailTypes = { "Email Engine Test", "Enquiry Demo",
             // Scope of Work sends its own WhatsApp (OTP, link, signed copy).
             ScopeOfWorkShareService.EmailTypeLink, ScopeOfWorkShareService.EmailTypeOtp, ScopeOfWorkShareService.EmailTypeSigned,
-            ScopeOfWorkShareService.EmailTypeRevision };
+            ScopeOfWorkShareService.EmailTypeRevision,
+            // Campaigns send their own WhatsApp (and respect opt-outs).
+            CampaignDispatcher.EmailType };
 
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<WhatsAppEmailNotifier> _logger;

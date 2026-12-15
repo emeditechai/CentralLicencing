@@ -53,6 +53,10 @@ builder.Services.AddScoped<IExpenseCategoryRepository>(_ => new ExpenseCategoryR
 builder.Services.AddScoped<ITermsConditionTemplateRepository>(_ => new TermsConditionTemplateRepository(connStr));
 // Administration › Authorized Signatory Letter Master
 builder.Services.AddScoped<IAuthorizedSignatoryLetterRepository>(_ => new AuthorizedSignatoryLetterRepository(connStr));
+// Business Unit › Campaign (templates, send now / scheduled by Email / WhatsApp / both)
+builder.Services.AddScoped<ICampaignRepository>(_ => new CampaignRepository(connStr));
+builder.Services.AddScoped<ICampaignService, CampaignService>();
+builder.Services.AddHostedService<CampaignDispatcher>();
 // Business Unit › Client Scope of Work Agreement
 builder.Services.AddScoped<IClientScopeOfWorkRepository>(_ => new ClientScopeOfWorkRepository(connStr));
 // Scope of Work → client portal (secure link, OTP, e-signature)
@@ -317,6 +321,17 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
         logger.LogWarning(ex, "Authorized Signatory Letter seeding encountered an error (non-blocking).");
+    }
+
+    // Business Unit › Campaign tables + menu
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<ICampaignRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Campaign seeding encountered an error (non-blocking).");
     }
 
     // Party Master ← Enquiry Client link (1:1)
