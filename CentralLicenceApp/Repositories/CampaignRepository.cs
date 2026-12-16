@@ -27,6 +27,12 @@ namespace CentralLicenceApp.Repositories
         Task<(HashSet<string> Emails, HashSet<string> Mobiles)> GetOptOutsAsync();
         Task AddOptOutAsync(string channel, string address, int? campaignId);
 
+        // Imported contacts (unique by mobile)
+        /// <summary>Insert new contacts, update existing ones (same mobile), in one transaction. Returns ids + counts.</summary>
+        Task<(List<int> Ids, int Created, int Updated)> UpsertContactsAsync(IEnumerable<Services.CampaignContactImporter.Row> rows, int? userId);
+        Task<List<CampaignContact>> GetContactsAsync(string? search);
+        Task<bool> DeleteContactAsync(int id);
+
         // Campaigns
         Task<int> CreateCampaignAsync(Campaign c, IEnumerable<CampaignRecipient> recipients);
         Task<List<Campaign>> GetCampaignsAsync();
@@ -52,12 +58,62 @@ namespace CentralLicenceApp.Repositories
 
         public async Task EnsureSchemaAsync()
         {
-            var path = Helpers.SqlScriptPath.Resolve("105_CreateCampaignTables.sql");
-            if (!File.Exists(path)) return;
             using var conn = Conn();
-            var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
-            foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
-                if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            foreach (var script in new[] { "105_CreateCampaignTables.sql", "106_CampaignContacts.sql" })
+            {
+                var path = Helpers.SqlScriptPath.Resolve(script);
+                if (!File.Exists(path)) continue;
+                var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+                foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            }
+        }
+
+        public async Task<(List<int> Ids, int Created, int Updated)> UpsertContactsAsync(IEnumerable<Services.CampaignContactImporter.Row> rows, int? userId)
+        {
+            using var conn = Conn();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            var ids = new List<int>();
+            int created = 0, updated = 0;
+            foreach (var r in rows)
+            {
+                // Same mobile = same person: refresh details (blank optional values keep what was stored).
+                var id = await conn.ExecuteScalarAsync<int?>(@"
+                    UPDATE CampaignContact WITH (UPDLOCK, SERIALIZABLE)
+                    SET ContactName = @Name,
+                        Email = COALESCE(@Email, Email), Address = COALESCE(@Address, Address),
+                        Pincode = COALESCE(@Pincode, Pincode), CompanyName = COALESCE(@Company, CompanyName),
+                        IsActive = 1, UpdatedBy = @userId, UpdatedAt = GETDATE()
+                    OUTPUT inserted.Id
+                    WHERE Mobile = @Mobile",
+                    new { r.Name, r.Mobile, r.Email, r.Address, r.Pincode, r.Company, userId }, tx);
+                if (id.HasValue) { updated++; ids.Add(id.Value); continue; }
+
+                id = await conn.ExecuteScalarAsync<int>(@"
+                    INSERT INTO CampaignContact (ContactName, Mobile, Email, Address, Pincode, CompanyName, IsActive, CreatedBy, CreatedAt)
+                    OUTPUT inserted.Id
+                    VALUES (@Name, @Mobile, @Email, @Address, @Pincode, @Company, 1, @userId, GETDATE())",
+                    new { r.Name, r.Mobile, r.Email, r.Address, r.Pincode, r.Company, userId }, tx);
+                created++; ids.Add(id.Value);
+            }
+            tx.Commit();
+            return (ids, created, updated);
+        }
+
+        public async Task<List<CampaignContact>> GetContactsAsync(string? search)
+        {
+            using var conn = Conn();
+            var sql = "SELECT * FROM CampaignContact";
+            if (!string.IsNullOrWhiteSpace(search))
+                sql += " WHERE ContactName LIKE @s OR Mobile LIKE @s OR Email LIKE @s OR CompanyName LIKE @s OR Pincode LIKE @s";
+            return (await conn.QueryAsync<CampaignContact>(sql + " ORDER BY ContactName", new { s = $"%{search?.Trim()}%" })).ToList();
+        }
+
+        public async Task<bool> DeleteContactAsync(int id)
+        {
+            using var conn = Conn();
+            return await conn.ExecuteAsync("DELETE FROM CampaignContact WHERE Id = @id", new { id }) > 0;
         }
 
         // ── Templates ──────────────────────────────────────────────────────
@@ -118,6 +174,15 @@ namespace CentralLicenceApp.Repositories
         {
             using var conn = Conn();
             var ids = onlyIds?.Distinct().ToList();
+            if (audience == CampaignAudiences.ImportedContacts)
+            {
+                return (await conn.QueryAsync<CampaignAudienceMember>(@"
+                    SELECT N'Contact' AS RecipientType, c.Id AS RefId, c.Id AS GroupId,
+                           c.ContactName AS Name, c.CompanyName AS Company, c.Email, c.Mobile, CAST(0 AS BIT) AS WhatsAppOptOut
+                    FROM CampaignContact c
+                    WHERE c.IsActive = 1" + (ids != null ? " AND c.Id IN @ids" : "") + " ORDER BY c.ContactName",
+                    new { ids })).ToList();
+            }
             if (audience == CampaignAudiences.Users)
             {
                 return (await conn.QueryAsync<CampaignAudienceMember>(@"
@@ -141,6 +206,11 @@ namespace CentralLicenceApp.Repositories
         public async Task<List<CampaignPickItem>> GetPickListAsync(string audience)
         {
             using var conn = Conn();
+            if (audience == CampaignAudiences.ImportedContacts)
+                return (await conn.QueryAsync<CampaignPickItem>(@"
+                    SELECT Id, ContactName AS Label,
+                           CONCAT(Mobile, ISNULL(N' · ' + NULLIF(CompanyName, N''), N''), ISNULL(N' · ' + NULLIF(Email, N''), N''), ISNULL(N' · PIN ' + NULLIF(Pincode, N''), N'')) AS Sub
+                    FROM CampaignContact WHERE IsActive = 1 ORDER BY ContactName")).ToList();
             if (audience == CampaignAudiences.Users)
                 return (await conn.QueryAsync<CampaignPickItem>(@"
                     SELECT Id, ISNULL(NULLIF(FullName, N''), Username) AS Label, Email AS Sub

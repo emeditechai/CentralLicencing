@@ -59,6 +59,22 @@ namespace CentralLicenceApp.Controllers
             return View(vm);
         }
 
+        // POST /Campaign/StartWithContacts — opens New Campaign with saved contacts already chosen (from the Contacts page)
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> StartWithContacts(List<int>? contactIds)
+        {
+            var ids = (contactIds ?? new()).Distinct().ToList();
+            if (ids.Count == 0) { TempData["Warning"] = "Select at least one contact."; return RedirectToAction(nameof(Contacts)); }
+            var vm = new CampaignFormViewModel
+            {
+                Audience = CampaignAudiences.ImportedContacts, SelectionMode = "Selected", SelectedIds = ids,
+                Channel = CampaignChannels.WhatsApp
+            };
+            ModelState.Clear();
+            await LoadFormAsync(vm);
+            return View("Create", vm);
+        }
+
         [HttpPost, ValidateAntiForgeryToken]
         [RequestSizeLimit(8 * 1024 * 1024)]
         public async Task<IActionResult> Create(CampaignFormViewModel vm)
@@ -171,6 +187,58 @@ namespace CentralLicenceApp.Controllers
             var t = await _repo.GetTemplateAsync(id);
             if (t == null) return NotFound();
             return Json(new { t.Id, t.Name, t.Subject, t.BodyHtml, imageUrl = t.ImagePath });
+        }
+
+        // ── Imported contacts (Excel / CSV) ────────────────────────────────
+
+        // POST /Campaign/ImportContacts — returns the import summary as JSON (used from the campaign form)
+        [HttpPost, ValidateAntiForgeryToken]
+        [RequestSizeLimit(6 * 1024 * 1024)]
+        public async Task<IActionResult> ImportContacts(Microsoft.AspNetCore.Http.IFormFile? file)
+        {
+            var result = new ContactImportResult();
+            if (file == null || file.Length == 0) { result.FatalError = "Choose an Excel (.xlsx) or CSV file."; return Json(result); }
+            if (file.Length > CampaignContactImporter.MaxBytes) { result.FatalError = "The file must be 5 MB or smaller."; return Json(result); }
+
+            await using var stream = file.OpenReadStream();
+            var (rows, errors, total) = CampaignContactImporter.Parse(stream, file.FileName, out var fatal);
+            result.TotalRows = total;
+            result.Errors = errors;
+            if (fatal != null) { result.FatalError = fatal; return Json(result); }
+
+            if (rows.Count > 0)
+            {
+                try
+                {
+                    var (ids, created, updated) = await _repo.UpsertContactsAsync(rows, CurrentUserId);
+                    result.ImportedIds = ids; result.Created = created; result.Updated = updated;
+                }
+                catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is 2601 or 2627)
+                {
+                    // Unique mobile index: someone imported the same number at the same moment. Nothing was saved.
+                    result.FatalError = "Another import saved some of these mobile numbers at the same moment. Please import the file again.";
+                }
+            }
+            return Json(result);
+        }
+
+        // GET /Campaign/ContactTemplate — Excel template with the expected columns
+        public IActionResult ContactTemplate() =>
+            File(CampaignContactImporter.BuildTemplate(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Campaign_Contacts_Template.xlsx");
+
+        // GET /Campaign/Contacts — all imported contacts
+        public async Task<IActionResult> Contacts(string? search)
+        {
+            ViewBag.Search = search;
+            return View(await _repo.GetContactsAsync(search));
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> RemoveContact(int id)
+        {
+            if (await _repo.DeleteContactAsync(id)) TempData["Success"] = "Contact removed from the list.";
+            else TempData["Error"] = "Contact not found.";
+            return RedirectToAction(nameof(Contacts));
         }
 
         private async Task LoadFormAsync(CampaignFormViewModel vm)

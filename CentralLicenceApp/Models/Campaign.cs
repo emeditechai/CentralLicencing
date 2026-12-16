@@ -31,9 +31,9 @@ namespace CentralLicenceApp.Models
 
     public static class CampaignAudiences
     {
-        public const string EnquiryClients = "EnquiryClients", Users = "Users";
-        public static readonly string[] All = { EnquiryClients, Users };
-        public static string Label(string a) => a == Users ? "Users (staff)" : "Enquiry Clients";
+        public const string EnquiryClients = "EnquiryClients", Users = "Users", ImportedContacts = "ImportedContacts";
+        public static readonly string[] All = { EnquiryClients, Users, ImportedContacts };
+        public static string Label(string a) => a switch { Users => "Users (staff)", ImportedContacts => "Imported contacts", _ => "Enquiry Clients" };
     }
 
     public static class CampaignStatuses
@@ -115,6 +115,41 @@ namespace CentralLicenceApp.Models
         public string? Email { get; set; }
         public string? Mobile { get; set; }
         public bool WhatsAppOptOut { get; set; }
+    }
+
+    /// <summary>A contact imported from Excel (reusable for future campaigns). Mobile (digits) is unique.</summary>
+    public class CampaignContact
+    {
+        public int Id { get; set; }
+        public string ContactName { get; set; } = string.Empty;
+        public string Mobile { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public string? Address { get; set; }
+        public string? Pincode { get; set; }
+        public string? CompanyName { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+
+    /// <summary>Outcome of an Excel / CSV contact import.</summary>
+    public class ContactImportResult
+    {
+        public int TotalRows { get; set; }
+        public int Created { get; set; }
+        public int Updated { get; set; }
+        public List<ContactImportError> Errors { get; set; } = new();
+        public List<int> ImportedIds { get; set; } = new();
+        public string? FatalError { get; set; }
+        public int Rejected => Errors.Count;
+    }
+
+    public class ContactImportError
+    {
+        public int Row { get; set; }
+        public string? Name { get; set; }
+        public string? Mobile { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 
     /// <summary>Item for the "choose people" list (an enquiry client, or a user).</summary>

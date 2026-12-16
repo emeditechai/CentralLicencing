@@ -126,7 +126,8 @@ namespace CentralLicenceApp.Services
             catch (CryptographicException) { return null; }
         }
 
-        public string NormalizeMobile(string? raw) => new string((raw ?? string.Empty).Where(char.IsDigit).ToArray());
+        // Same rule as the Excel import, so one person written two ways (+91 / 0 / 10 digits) is sent to once.
+        public string NormalizeMobile(string? raw) => CampaignContactImporter.NormalizeMobile(raw);
 
         public bool IsValidEmail(string? email) =>
             !string.IsNullOrWhiteSpace(email) && email.Length <= 256 && new EmailAddressAttribute().IsValid(email);

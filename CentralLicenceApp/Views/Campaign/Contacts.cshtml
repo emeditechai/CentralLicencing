@@ -1,0 +1,87 @@
+@model List<CentralLicenceApp.Models.CampaignContact>
+@{
+    ViewData["Title"] = "Campaign contacts";
+    var search = ViewBag.Search as string;
+}
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-3">
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+        <div>
+            <h4 class="fw-bold mb-0" style="color:#1e293b;">Campaign contacts</h4>
+            <p class="text-muted mb-0" style="font-size:.85rem;">@Model.Count contact@(Model.Count == 1 ? "" : "s") imported from Excel · unique by mobile number · reusable in any campaign</p>
+        </div>
+    </div>
+    <div class="d-flex gap-2 align-items-center">
+        <form method="get" class="d-flex gap-2">
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Name, mobile, email, company…" style="border-radius:10px;min-width:240px;" aria-label="Search contacts" />
+            <button class="btn btn-sm btn-outline-secondary" style="border-radius:10px;" title="Search"><i class="bi bi-search"></i></button>
+        </form>
+        <a asp-action="Create" class="btn btn-sm text-white" style="background:#6d28d9;border-radius:10px;" title="Import is on the New Campaign page"><i class="bi bi-upload me-1"></i>Import / New Campaign</a>
+    </div>
+</div>
+<form asp-action="StartWithContacts" method="post" id="startForm">@Html.AntiForgeryToken()</form>
+@if (Model.Any())
+{
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="small text-muted" id="selCount" aria-live="polite">0 selected</span>
+        <button type="submit" form="startForm" class="btn btn-sm text-white" style="background:#6d28d9;border-radius:8px;" id="startBtn" disabled asp-permission="Campaign:Create">
+            <i class="bi bi-send me-1"></i>New campaign with selected
+        </button>
+    </div>
+}
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table tbl-clean mb-0">
+                <thead><tr><th class="ps-3" style="width:36px;"><input type="checkbox" class="form-check-input" id="selAll" aria-label="Select all contacts shown" /></th><th>Name</th><th>Mobile</th><th>Email</th><th>Company</th><th>Address</th><th>Pincode</th><th>Added</th><th class="pe-3"></th></tr></thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="9" class="text-center py-5 text-muted"><i class="bi bi-person-lines-fill fs-1 d-block mb-2"></i>No contacts@(string.IsNullOrWhiteSpace(search) ? " yet — import a list from the New Campaign page" : " found")</td></tr>
+                    }
+                    @foreach (var c in Model)
+                    {
+                        <tr>
+                            <td class="ps-3"><input type="checkbox" class="form-check-input sel" name="contactIds" value="@c.Id" form="startForm" aria-label="Select @c.ContactName" /></td>
+                            <td class="fw-semibold">@c.ContactName</td>
+                            <td style="font-family:monospace;">@c.Mobile</td>
+                            <td>@(c.Email ?? "—")</td>
+                            <td>@(c.CompanyName ?? "—")</td>
+                            <td class="text-muted" style="max-width:240px;font-size:.82rem;">@(c.Address ?? "—")</td>
+                            <td>@(c.Pincode ?? "—")</td>
+                            <td style="font-size:.8rem;">@c.CreatedAt.ToString("dd MMM yyyy")@(c.UpdatedAt.HasValue ? $" (updated {c.UpdatedAt:dd MMM})" : "")</td>
+                            <td class="pe-3">
+                                <form asp-action="RemoveContact" asp-route-id="@c.Id" method="post" asp-permission="Campaign:Delete"
+                                      data-swal-confirm="true" data-swal-title="Remove this contact?" data-swal-text="@c.ContactName (@c.Mobile) will be removed from the list. Past campaigns are not affected." data-swal-confirm-button="Yes, remove">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Remove" aria-label="Remove @c.ContactName"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const boxes = Array.from(document.querySelectorAll('input.sel'));
+    const all = document.getElementById('selAll'), btn = document.getElementById('startBtn'), count = document.getElementById('selCount');
+    if (!all) return;
+    const sync = () => {
+        const n = boxes.filter(b => b.checked).length;
+        count.textContent = n + ' selected';
+        btn.disabled = n === 0;
+        btn.innerHTML = '<i class="bi bi-send me-1"></i>New campaign with selected' + (n ? ' (' + n + ')' : '');
+        all.checked = n > 0 && n === boxes.length;
+        all.indeterminate = n > 0 && n < boxes.length;
+    };
+    all.addEventListener('change', () => { boxes.forEach(b => b.checked = all.checked); sync(); });
+    boxes.forEach(b => b.addEventListener('change', sync));
+    sync();
+})();
+</script>
+}
