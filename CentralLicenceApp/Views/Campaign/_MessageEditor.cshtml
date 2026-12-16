@@ -1,0 +1,36 @@
+@model (string? Body, bool IsHtml, int MinHeight, string LabelHtml)
+@* Campaign message editor: rich text (Quill) or raw HTML. Driven by wwwroot/js/campaign-editor.js. *@
+<input type="hidden" name="BodyIsHtml" id="bodyIsHtml" value="@(Model.IsHtml ? "true" : "false")" />
+<div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+    <label class="form-label small fw-semibold mb-0" for="@(Model.IsHtml ? "htmlEditor" : "quillEditor")">@Html.Raw(Model.LabelHtml)</label>
+    <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="How to write the message">
+        <button type="button" class="btn btn-outline-secondary" data-editor-mode="visual" aria-pressed="@(!Model.IsHtml ? "true" : "false")"><i class="bi bi-type me-1"></i>Visual</button>
+        <button type="button" class="btn btn-outline-secondary" data-editor-mode="html" aria-pressed="@(Model.IsHtml ? "true" : "false")"><i class="bi bi-code-slash me-1"></i>HTML</button>
+    </div>
+</div>
+
+<div id="visualWrap" class="@(Model.IsHtml ? "d-none" : "")">
+    <partial name="_QuillToolbar" />
+    <div id="quillEditor" style="border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;min-height:@(Model.MinHeight)px;font-size:.92rem;">@if (!Model.IsHtml) { @Html.Raw(Model.Body) }</div>
+</div>
+
+<div id="htmlWrap" class="@(Model.IsHtml ? "" : "d-none")">
+    <div class="d-flex flex-wrap gap-1 align-items-center px-2 py-1 bg-light" style="border:1px solid #dee2e6;border-bottom:none;border-radius:10px 10px 0 0;">
+        <span class="small text-muted me-1">Insert:</span>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="{{Name}}" title="The person's name">+ Name</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="{{Company}}" title="The company name">+ Company</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="&lt;a href=&quot;{{Unsubscribe}}&quot;&gt;Unsubscribe&lt;/a&gt;" title="Opt-out link for the email">+ Unsubscribe link</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="&lt;strong&gt;&lt;/strong&gt;" title="Bold — *bold* on WhatsApp">&lt;strong&gt;</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="&lt;em&gt;&lt;/em&gt;" title="Italic — _italic_ on WhatsApp">&lt;em&gt;</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="&lt;ul&gt;&#10;  &lt;li&gt;&lt;/li&gt;&#10;&lt;/ul&gt;" title="Bulleted list">&lt;ul&gt;</button>
+        <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-insert-html="&lt;a href=&quot;https://&quot;&gt;&lt;/a&gt;" title="Link — shown as text (url) on WhatsApp">&lt;a&gt;</button>
+    </div>
+    <textarea id="htmlEditor" class="form-control font-monospace" spellcheck="false" aria-label="Message HTML"
+              style="border-radius:0 0 10px 10px;min-height:@(Model.MinHeight + 40)px;font-size:.8rem;line-height:1.5;tab-size:2;"
+              placeholder="&lt;p&gt;Dear {{Name}},&lt;/p&gt;">@(Model.IsHtml ? Model.Body : "")</textarea>
+    <div class="form-text small">
+        Email is sent exactly as written (inline <code>style</code> works best in email). WhatsApp gets the text with
+        <strong>bold</strong>, <em>italic</em>, <s>strike</s>, headings, lists and links kept — check the WhatsApp preview.
+        Put <code>{{Unsubscribe}}</code> where the email's opt-out link should go; without it one is added at the bottom.
+    </div>
+</div>

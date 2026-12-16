@@ -44,7 +44,7 @@ namespace CentralLicenceApp.Services
         public async Task<WhatsAppSendResult> SendTextMessageAsync(string toPhone, string text, string moduleCode,
             int? moduleRefId = null, string? documentUrl = null, string? fileName = null,
             string? sentBy = null, bool ignoreMasterSwitch = false, string? overrideApiKey = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default, string? imageUrl = null)
         {
             var result = new WhatsAppSendResult();
             WhatsAppConfiguration? cfg;
@@ -84,9 +84,12 @@ namespace CentralLicenceApp.Services
             var phone = FormatPhoneNumber(toPhone, cfg.DefaultCountryCode);
             result.RecipientPhone = phone;
 
-            var body = documentUrl == null
-                ? JsonSerializer.Serialize(new { to = phone, text })
-                : JsonSerializer.Serialize(new { to = phone, text, documentUrl, fileName });
+            // imageUrl → sent as a picture with the text as its caption; documentUrl → file attachment.
+            var body = imageUrl != null
+                ? JsonSerializer.Serialize(new { to = phone, text, imageUrl })
+                : documentUrl == null
+                    ? JsonSerializer.Serialize(new { to = phone, text })
+                    : JsonSerializer.Serialize(new { to = phone, text, documentUrl, fileName });
 
             if (!IsValidE164(phone))
             {

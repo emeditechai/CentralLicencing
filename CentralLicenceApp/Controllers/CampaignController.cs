@@ -54,6 +54,7 @@ namespace CentralLicenceApp.Controllers
             {
                 vm.Subject = t.Subject;
                 vm.BodyHtml = t.BodyHtml;
+                vm.BodyIsHtml = t.BodyIsHtml;
             }
             await LoadFormAsync(vm);
             return View(vm);
@@ -130,7 +131,7 @@ namespace CentralLicenceApp.Controllers
             {
                 var newTemplateId = await _repo.CreateTemplateAsync(new CampaignTemplate
                 {
-                    Name = vm.NewTemplateName!, Subject = vm.Subject?.Trim(), BodyHtml = body,
+                    Name = vm.NewTemplateName!, Subject = vm.Subject?.Trim(), BodyHtml = body, BodyIsHtml = vm.BodyIsHtml,
                     ImagePath = await _images.CopyAsync(imagePath), IsActive = true, CreatedBy = CurrentUserId
                 });
                 vm.TemplateId ??= newTemplateId;
@@ -138,7 +139,7 @@ namespace CentralLicenceApp.Controllers
 
             var campaign = new Campaign
             {
-                Name = vm.Name, TemplateId = vm.TemplateId, Subject = vm.Subject?.Trim(), BodyHtml = body, ImagePath = imagePath,
+                Name = vm.Name, TemplateId = vm.TemplateId, Subject = vm.Subject?.Trim(), BodyHtml = body, BodyIsHtml = vm.BodyIsHtml, ImagePath = imagePath,
                 Channel = vm.Channel, Audience = vm.Audience, SelectionMode = selected ? "Selected" : "All",
                 Status = vm.SendMode == "Schedule" ? CampaignStatuses.Scheduled : CampaignStatuses.Queued,
                 ScheduledAt = vm.SendMode == "Schedule" ? vm.ScheduledAt : null,
@@ -186,8 +187,14 @@ namespace CentralLicenceApp.Controllers
         {
             var t = await _repo.GetTemplateAsync(id);
             if (t == null) return NotFound();
-            return Json(new { t.Id, t.Name, t.Subject, t.BodyHtml, imageUrl = t.ImagePath });
+            return Json(new { t.Id, t.Name, t.Subject, t.BodyHtml, t.BodyIsHtml, imageUrl = t.ImagePath });
         }
+
+        // POST /Campaign/WhatsAppPreview — the message as WhatsApp will show it (same conversion as sending)
+        [HttpPost, ValidateAntiForgeryToken]
+        [RequiresPermission(Permissions.View)]
+        public IActionResult WhatsAppPreview(string? html) =>
+            Json(new { text = HtmlText.ToWhatsApp(html) });
 
         // ── Imported contacts (Excel / CSV) ────────────────────────────────
 
@@ -261,7 +268,7 @@ namespace CentralLicenceApp.Controllers
             if (!await ValidateTemplateAsync(vm)) return View("TemplateForm", vm);
             await _repo.CreateTemplateAsync(new CampaignTemplate
             {
-                Name = vm.Name.Trim(), Subject = vm.Subject?.Trim(), BodyHtml = (vm.BodyHtml ?? "").Trim(),
+                Name = vm.Name.Trim(), Subject = vm.Subject?.Trim(), BodyHtml = (vm.BodyHtml ?? "").Trim(), BodyIsHtml = vm.BodyIsHtml,
                 ImagePath = await _images.SaveAsync(vm.ImageFile), IsActive = vm.IsActive, CreatedBy = CurrentUserId
             });
             TempData["Success"] = $"Template <strong>{System.Net.WebUtility.HtmlEncode(vm.Name.Trim())}</strong> created.";
@@ -274,7 +281,7 @@ namespace CentralLicenceApp.Controllers
             if (t == null) return NotFound();
             return View("TemplateForm", new CampaignTemplateFormViewModel
             {
-                Id = t.Id, Name = t.Name, Subject = t.Subject, BodyHtml = t.BodyHtml, ImagePath = t.ImagePath, IsActive = t.IsActive
+                Id = t.Id, Name = t.Name, Subject = t.Subject, BodyHtml = t.BodyHtml, BodyIsHtml = t.BodyIsHtml, ImagePath = t.ImagePath, IsActive = t.IsActive
             });
         }
 
@@ -288,7 +295,7 @@ namespace CentralLicenceApp.Controllers
             if (!await ValidateTemplateAsync(vm)) return View("TemplateForm", vm);
             await _repo.UpdateTemplateAsync(new CampaignTemplate
             {
-                Id = id, Name = vm.Name.Trim(), Subject = vm.Subject?.Trim(), BodyHtml = (vm.BodyHtml ?? "").Trim(),
+                Id = id, Name = vm.Name.Trim(), Subject = vm.Subject?.Trim(), BodyHtml = (vm.BodyHtml ?? "").Trim(), BodyIsHtml = vm.BodyIsHtml,
                 ImagePath = await _images.ReplaceAsync(existing.ImagePath, vm.ImageFile, vm.RemoveImage),
                 IsActive = vm.IsActive, UpdatedBy = CurrentUserId
             });

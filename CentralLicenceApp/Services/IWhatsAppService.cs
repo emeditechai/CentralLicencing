@@ -14,7 +14,7 @@ namespace CentralLicenceApp.Services
         Task<WhatsAppSendResult> SendTextMessageAsync(string toPhone, string text, string moduleCode,
             int? moduleRefId = null, string? documentUrl = null, string? fileName = null,
             string? sentBy = null, bool ignoreMasterSwitch = false, string? overrideApiKey = null,
-            CancellationToken ct = default);
+            CancellationToken ct = default, string? imageUrl = null);
 
         /// <summary>Uploads a file to WaSender and returns its public URL, or null on failure.</summary>
         Task<string?> UploadMediaAsync(byte[] content, string mimeType, CancellationToken ct = default);

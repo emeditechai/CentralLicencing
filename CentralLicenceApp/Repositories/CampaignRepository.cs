@@ -59,7 +59,7 @@ namespace CentralLicenceApp.Repositories
         public async Task EnsureSchemaAsync()
         {
             using var conn = Conn();
-            foreach (var script in new[] { "105_CreateCampaignTables.sql", "106_CampaignContacts.sql" })
+            foreach (var script in new[] { "105_CreateCampaignTables.sql", "106_CampaignContacts.sql", "107_CampaignHtmlBody.sql" })
             {
                 var path = Helpers.SqlScriptPath.Resolve(script);
                 if (!File.Exists(path)) continue;
@@ -146,8 +146,8 @@ namespace CentralLicenceApp.Repositories
         {
             using var conn = Conn();
             return await conn.ExecuteScalarAsync<int>(@"
-                INSERT INTO CampaignTemplate (Name, Subject, BodyHtml, ImagePath, IsActive, CreatedBy, CreatedAt)
-                VALUES (@Name, @Subject, @BodyHtml, @ImagePath, @IsActive, @CreatedBy, GETDATE());
+                INSERT INTO CampaignTemplate (Name, Subject, BodyHtml, BodyIsHtml, ImagePath, IsActive, CreatedBy, CreatedAt)
+                VALUES (@Name, @Subject, @BodyHtml, @BodyIsHtml, @ImagePath, @IsActive, @CreatedBy, GETDATE());
                 SELECT CAST(SCOPE_IDENTITY() AS INT);", t);
         }
 
@@ -155,7 +155,7 @@ namespace CentralLicenceApp.Repositories
         {
             using var conn = Conn();
             await conn.ExecuteAsync(@"
-                UPDATE CampaignTemplate SET Name = @Name, Subject = @Subject, BodyHtml = @BodyHtml, ImagePath = @ImagePath,
+                UPDATE CampaignTemplate SET Name = @Name, Subject = @Subject, BodyHtml = @BodyHtml, BodyIsHtml = @BodyIsHtml, ImagePath = @ImagePath,
                        IsActive = @IsActive, UpdatedBy = @UpdatedBy, UpdatedAt = GETDATE()
                 WHERE Id = @Id", t);
         }
@@ -248,9 +248,9 @@ namespace CentralLicenceApp.Repositories
             var list = recipients.ToList();
             c.TotalRecipients = list.Count;
             var id = await conn.ExecuteScalarAsync<int>(@"
-                INSERT INTO Campaign (Name, TemplateId, Subject, BodyHtml, ImagePath, Channel, Audience, SelectionMode, Status,
+                INSERT INTO Campaign (Name, TemplateId, Subject, BodyHtml, BodyIsHtml, ImagePath, Channel, Audience, SelectionMode, Status,
                                       ScheduledAt, BaseUrl, TotalRecipients, CreatedBy, CreatedByName, CreatedAt)
-                VALUES (@Name, @TemplateId, @Subject, @BodyHtml, @ImagePath, @Channel, @Audience, @SelectionMode, @Status,
+                VALUES (@Name, @TemplateId, @Subject, @BodyHtml, @BodyIsHtml, @ImagePath, @Channel, @Audience, @SelectionMode, @Status,
                         @ScheduledAt, @BaseUrl, @TotalRecipients, @CreatedBy, @CreatedByName, GETDATE());
                 SELECT CAST(SCOPE_IDENTITY() AS INT);", c, tx);
             foreach (var r in list) r.CampaignId = id;

@@ -11,7 +11,7 @@
     </div>
 </div>
 
-<form asp-action="@action" asp-route-id="@(Model.IsNew ? null : Model.Id)" method="post" enctype="multipart/form-data" id="tplForm" style="max-width:900px;">
+<form asp-action="@action" asp-route-id="@(Model.IsNew ? null : Model.Id)" method="post" enctype="multipart/form-data" id="tplForm">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="BodyHtml" id="bodyHidden" />
@@ -19,6 +19,8 @@
     {
         <div asp-validation-summary="All" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.83rem;"></div>
     }
+  <div class="row g-4">
+   <div class="col-xl-7">
     <div class="card mb-3"><div class="card-body p-4">
         <div class="row g-3">
             <div class="col-md-6">
@@ -31,13 +33,11 @@
                 <input asp-for="Subject" class="form-control" maxlength="200" placeholder="Shown as the email subject" style="border-radius:10px;" />
             </div>
             <div class="col-12">
-                <label class="form-label fw-semibold small">Message <span class="text-danger">*</span></label>
-                <partial name="_QuillToolbar" />
-                <div id="quillEditor" style="border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;min-height:280px;font-size:.92rem;">@Html.Raw(Model.BodyHtml)</div>
+                @await Html.PartialAsync("_MessageEditor", (Model.BodyHtml, Model.BodyIsHtml, 280, "Message <span class=\"text-danger\">*</span>"))
                 <span asp-validation-for="BodyHtml" class="text-danger small"></span>
             </div>
             <div class="col-md-6">
-                <label class="form-label fw-semibold small" for="ImageFile">Picture <span class="text-muted fw-normal">(optional · JPG/PNG, up to 5 MB)</span></label>
+                <label class="form-label fw-semibold small" for="ImageFile">Picture <span class="text-muted fw-normal">(optional · JPG/PNG, up to 5 MB · email attachment, WhatsApp image)</span></label>
                 <div class="border rounded-3 p-2 mb-2 text-center bg-light" id="imgPreview" style="min-height:90px;">
                     @if (!string.IsNullOrEmpty(Model.ImagePath)) { <img src="@Url.Content(Model.ImagePath)" alt="Template picture" style="max-height:160px;max-width:100%;" /> }
                     else { <span class="text-muted small d-block pt-4">No picture</span> }
@@ -58,29 +58,43 @@
         <button type="submit" class="btn text-white px-4" style="background:#6d28d9;border-radius:10px;"><i class="bi bi-check2-circle me-1"></i>Save template</button>
         <a asp-action="Templates" class="btn btn-outline-secondary" style="border-radius:10px;">Cancel</a>
     </div>
+   </div>
+   <div class="col-xl-5"><partial name="_MessagePreview" /></div>
+  </div>
 </form>
 
 @section HeadExtra { <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" /> }
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <script src="~/js/campaign-editor.js" asp-append-version="true"></script>
     <script>
     (function () {
-        const quill = new Quill('#quillEditor', { theme: 'snow', modules: { toolbar: '#quillToolbar' }, placeholder: 'Dear {{Name}}, …' });
-        document.querySelectorAll('[data-insert]').forEach(b => b.addEventListener('click', () => {
-            const r = quill.getSelection(true); quill.insertText(r ? r.index : quill.getLength(), b.dataset.insert, 'user');
-        }));
-        document.getElementById('tplForm').addEventListener('submit', () => {
-            document.getElementById('bodyHidden').value = quill.getText().trim().length ? quill.getSemanticHTML() : '';
+        const $ = id => document.getElementById(id);
+        const editor = createCampaignEditor();
+        const savedImage = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(string.IsNullOrEmpty(Model.ImagePath) ? null : Url.Content(Model.ImagePath)));
+        let uploadUrl = null;
+        const preview = createCampaignPreview({
+            editor,
+            previewUrl: '@Url.Action("WhatsAppPreview")',
+            token: () => document.querySelector('#tplForm input[name="__RequestVerificationToken"]').value,
+            subject: () => $('Subject').value || $('Name').value,
+            image: () => uploadUrl || ($('RemoveImage')?.checked ? null : savedImage)
         });
-        const file = document.getElementById('ImageFile'), box = document.getElementById('imgPreview');
+        ['Subject', 'Name'].forEach(id => $(id).addEventListener('input', preview.render));
+        $('RemoveImage')?.addEventListener('change', preview.render);
+        $('tplForm').addEventListener('submit', () => editor.commit($('bodyHidden')));
+        const file = $('ImageFile'), box = $('imgPreview');
         file.addEventListener('change', () => {
             const f = file.files[0]; if (!f) return;
             if (!/\.(png|jpe?g)$/i.test(f.name)) { showAppAlert('warning', 'Picture not allowed', 'Only JPG or PNG pictures are allowed.'); file.value = ''; return; }
             if (f.size > 5 * 1024 * 1024) { showAppAlert('warning', 'Picture too large', 'Picture must be 5 MB or smaller.'); file.value = ''; return; }
-            box.innerHTML = ''; const img = document.createElement('img'); img.src = URL.createObjectURL(f); img.alt = 'Preview';
+            uploadUrl = URL.createObjectURL(f);
+            box.innerHTML = ''; const img = document.createElement('img'); img.src = uploadUrl; img.alt = 'Preview';
             img.style.maxHeight = '160px'; img.style.maxWidth = '100%'; box.appendChild(img);
+            preview.render();
         });
+        preview.render();
     })();
     </script>
 }

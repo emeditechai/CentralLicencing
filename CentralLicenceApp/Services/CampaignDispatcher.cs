@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using CentralLicenceApp.Helpers;
@@ -84,6 +85,7 @@ namespace CentralLicenceApp.Services
             // Image: attached to emails; uploaded once for WhatsApp.
             byte[]? imageBytes = null;
             string? imageName = null, imageUrl = null;
+            var imageUploadTried = false;
             if (WebFile.Exists(env, c.ImagePath))
             {
                 var file = Path.Combine(env.WebRootPath, c.ImagePath!.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
@@ -109,7 +111,9 @@ namespace CentralLicenceApp.Services
                         {
                             var subject = svc.Personalise(string.IsNullOrWhiteSpace(c.Subject) ? c.Name : c.Subject, r, html: false);
                             var unsub = $"{baseUrl}/campaign/unsubscribe?t={WebUtility.UrlEncode(svc.UnsubscribeToken("Email", r.Email!.ToLowerInvariant(), c.Id))}";
-                            var body = EmailHtml(company, svc.Personalise(HtmlText.ForPrint(c.BodyHtml), r, html: true), unsub, imageBytes != null);
+                            var body = c.BodyIsHtml
+                                ? CustomEmailHtml(company, svc.Personalise(c.BodyHtml, r, html: true), unsub)
+                                : EmailHtml(company, svc.Personalise(HtmlText.ForPrint(c.BodyHtml), r, html: true), unsub, imageBytes != null);
                             if (imageBytes != null)
                                 await email.SendWithAttachmentAsync(r.Email!, r.Name ?? r.Email!, subject, body, imageBytes, imageName!, EmailType);
                             else
@@ -123,12 +127,18 @@ namespace CentralLicenceApp.Services
                     {
                         try
                         {
-                            if (imageBytes != null && imageUrl == null)
+                            if (imageBytes != null && imageUrl == null && !imageUploadTried)
+                            {
+                                imageUploadTried = true;
                                 imageUrl = await whatsApp.UploadMediaAsync(imageBytes, imageName!.EndsWith(".png") ? "image/png" : "image/jpeg", ct);
+                            }
                             var unsub = $"{baseUrl}/campaign/unsubscribe?t={WebUtility.UrlEncode(svc.UnsubscribeToken("WhatsApp", r.Mobile!, c.Id))}";
-                            var text = WhatsAppText(company, svc.Personalise(HtmlText.ToPlainText(c.BodyHtml), r, html: false), unsub);
-                            var res = await whatsApp.SendTextMessageAsync(r.Mobile!, text, "CAMPAIGN", c.Id, imageUrl, imageUrl != null ? imageName : null,
-                                c.CreatedByName, ct: ct);
+                            var text = WhatsAppText(company, svc.Personalise(HtmlText.ToWhatsApp(UnsubscribeToken.Replace(c.BodyHtml, "")), r, html: false), unsub);
+                            if (imageBytes != null && imageUrl == null)
+                                throw new InvalidOperationException("The picture could not be uploaded to WhatsApp.");
+                            // Picture goes as a WhatsApp image (shown inline) with the message as its caption.
+                            var res = await whatsApp.SendTextMessageAsync(r.Mobile!, text, "CAMPAIGN", c.Id,
+                                sentBy: c.CreatedByName, ct: ct, imageUrl: imageUrl);
                             waStatus = res.Success ? DeliveryStatuses.Sent : DeliveryStatuses.Failed;
                             if (!res.Success) errors.Add("WhatsApp: " + res.ErrorMessage);
                         }
@@ -147,6 +157,8 @@ namespace CentralLicenceApp.Services
             }
         }
 
+        private static readonly Regex UnsubscribeToken = new(@"\{\{\s*Unsubscribe\s*\}\}", RegexOptions.IgnoreCase);
+
         private static string Enc(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
 
         private static string EmailHtml(string company, string bodyHtml, string unsubscribeUrl, bool hasImage) => $@"
@@ -162,6 +174,20 @@ namespace CentralLicenceApp.Services
     </div>
   </div>
 </div>";
+
+        /// <summary>
+        /// A message designed in HTML is sent as written. {{Unsubscribe}} in it becomes the opt-out link;
+        /// without it a small unsubscribe footer is added (inside &lt;body&gt; when the HTML is a full page).
+        /// </summary>
+        private static string CustomEmailHtml(string company, string html, string unsubscribeUrl)
+        {
+            var link = Enc(unsubscribeUrl);
+            if (UnsubscribeToken.IsMatch(html)) return UnsubscribeToken.Replace(html, link);
+            var footer = $@"<div style='font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:16px auto 0;padding:12px 16px;color:#94a3b8;font-size:11px;line-height:1.6;text-align:center;'>
+  You are receiving this from {Enc(company)}. <a href='{link}' style='color:#6d28d9;'>Unsubscribe</a> from these emails.<br/>This is an automated message. Please do not reply to this email.</div>";
+            var i = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            return i >= 0 ? html.Insert(i, footer) : html + footer;
+        }
 
         private static string WhatsAppText(string company, string body, string unsubscribeUrl)
         {

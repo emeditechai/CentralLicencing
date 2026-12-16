@@ -12,6 +12,8 @@ namespace CentralLicenceApp.Models
         public string Name { get; set; } = string.Empty;
         public string? Subject { get; set; }
         public string BodyHtml { get; set; } = string.Empty;
+        /// <summary>True when the message was written as raw HTML (sent as designed).</summary>
+        public bool BodyIsHtml { get; set; }
         public string? ImagePath { get; set; }
         public bool IsActive { get; set; } = true;
         public int? CreatedBy { get; set; }
@@ -53,6 +55,8 @@ namespace CentralLicenceApp.Models
         public int? TemplateId { get; set; }
         public string? Subject { get; set; }
         public string BodyHtml { get; set; } = string.Empty;
+        /// <summary>True when the message was written as raw HTML (sent as designed).</summary>
+        public bool BodyIsHtml { get; set; }
         public string? ImagePath { get; set; }
         public string Channel { get; set; } = CampaignChannels.Email;
         public string Audience { get; set; } = CampaignAudiences.EnquiryClients;
@@ -173,6 +177,7 @@ namespace CentralLicenceApp.Models.ViewModels
         public string? Subject { get; set; }
         [Display(Name = "Message")]
         public string? BodyHtml { get; set; }
+        public bool BodyIsHtml { get; set; }
         public string? ImagePath { get; set; }
         public IFormFile? ImageFile { get; set; }
         public bool RemoveImage { get; set; }
@@ -190,6 +195,7 @@ namespace CentralLicenceApp.Models.ViewModels
         [Display(Name = "Email subject")]
         public string? Subject { get; set; }
         public string? BodyHtml { get; set; }
+        public bool BodyIsHtml { get; set; }
         public string Channel { get; set; } = CampaignChannels.Email;
         public string Audience { get; set; } = CampaignAudiences.EnquiryClients;
         /// <summary>All | Selected</summary>
