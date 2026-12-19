@@ -34,7 +34,9 @@ namespace CentralLicenceApp.Services
             OfferLetterShareService.EmailTypeLink, OfferLetterShareService.EmailTypeOtp, OfferLetterShareService.EmailTypeSigned,
             OfferLetterShareService.EmailTypeRevision,
             // Campaigns send their own WhatsApp (and respect opt-outs).
-            CampaignDispatcher.EmailType };
+            CampaignDispatcher.EmailType,
+            // Support tasks and visits send their own WhatsApp.
+            SupportNotificationService.EmailType };
 
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ILogger<WhatsAppEmailNotifier> _logger;

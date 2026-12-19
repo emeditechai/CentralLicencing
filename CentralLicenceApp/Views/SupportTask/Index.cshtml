@@ -1,0 +1,70 @@
+@model CentralLicenceApp.Models.ViewModels.SupportTaskIndexViewModel
+@using CentralLicenceApp.Models
+@using CentralLicenceApp.Models.ViewModels
+@{
+    ViewData["Title"] = "Support Tasks";
+    var f = Model.Filter;
+    var shown = Model.Tasks.Take(SupportTaskIndexViewModel.MaxRows).ToList();
+    const string wide = "d-none d-md-table-cell", narrow = "d-md-none";
+    var hasFilter = f.UserId != null || f.ClientId != null || f.Type != null || f.Search != null || Model.Show != "Open";
+}
+@section HeadExtra { <partial name="~/Views/SupportCall/_SupportStyles.cshtml" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Support Tasks</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(Model.IsAdmin ? "Work assigned to support users. Visits and calls are logged against these tasks." : "Work assigned to you")</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-controller="SupportCall" asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-journal-text me-1"></i>Call &amp; Visit Log</a>
+        @if (Model.IsAdmin) { <a asp-action="Create" asp-permission="SupportTask:Create" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Assign task</a> }
+    </div>
+</div>
+
+<form method="get" class="card mb-3"><div class="card-body py-3"><div class="row g-2 align-items-end">
+    <div class="col-6 col-md-2"><label class="sc-label" for="show">Show</label>
+        <select class="form-select form-select-sm" id="show" name="show"><option value="Open">Open</option>@foreach (var s in SupportTaskStatuses.All) { <option value="@s" selected="@(s == Model.Show)">@SupportTaskStatuses.Label(s)</option> }<option value="All" selected="@(Model.Show == "All")">All</option></select></div>
+    @if (Model.IsAdmin)
+    {
+        <div class="col-6 col-md-2"><label class="sc-label" for="userId">Person</label>
+            <select class="form-select form-select-sm" id="userId" name="userId"><option value="">Everyone</option>@foreach (var u in Model.Users) { <option value="@u.Id" selected="@(u.Id == f.UserId)">@u.Name</option> }</select></div>
+    }
+    <div class="col-6 col-md-2"><label class="sc-label" for="clientId">Client</label>
+        <select class="form-select form-select-sm" id="clientId" name="clientId"><option value="">All clients</option>@foreach (var c in Model.Clients) { <option value="@c.Id" selected="@(c.Id == f.ClientId)">@c.CompanyName</option> }</select></div>
+    <div class="col-6 col-md-2"><label class="sc-label" for="type">Support type</label>
+        <select class="form-select form-select-sm" id="type" name="type"><option value="">All</option>@foreach (var t in SupportCallTypes.All) { <option value="@t" selected="@(t == f.Type)">@SupportCallTypes.TaskLabel(t)</option> }</select></div>
+    <div class="col-12 col-md"><label class="sc-label" for="search">Search</label><div class="d-flex gap-2">
+        <input type="search" class="form-control form-control-sm" id="search" name="search" value="@f.Search" placeholder="Task no., title, client, ticket" />
+        <button class="btn btn-sm text-white" style="background:#180a3c;border-radius:8px;" title="Show" aria-label="Show"><i class="bi bi-search"></i></button>
+        @if (hasFilter) { <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Clear filters" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a> }
+    </div></div>
+</div></div></form>
+
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table tbl-clean mb-0">
+        <thead><tr><th class="ps-3">Task</th><th class="@wide">Client</th>@if (Model.IsAdmin) { <th class="@wide">Assigned to</th> }<th class="@wide">Priority</th><th class="@wide">Due</th><th class="@wide text-end">Logged</th><th class="pe-3">Status</th></tr></thead>
+        <tbody>
+            @if (!shown.Any())
+            {
+                <tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-clipboard-check fs-1 d-block mb-2"></i>@(hasFilter ? "No tasks with these filters" : Model.IsAdmin ? "No open tasks. Use “Assign task” to give work to a support user." : "No open tasks are assigned to you")</td></tr>
+            }
+            @foreach (var t in shown)
+            {
+                <tr>
+                    <td class="ps-3">
+                        <a asp-action="Details" asp-route-id="@t.Id" class="fw-semibold text-decoration-none">@t.Title</a>
+                        <div class="sc-sub">@t.TaskNo <span class="sc-type sc-type-@t.CallType ms-1"><i class="bi @(t.IsVisit ? "bi-geo-alt" : "bi-telephone")"></i>@t.TypeLabel</span></div>
+                        <div class="@narrow sc-sub mt-1"><span class="fw-semibold">@t.ClientName</span>@(Model.IsAdmin ? " · " + t.AssignedToName : "")<br />@t.PriorityName@if (t.DueDate != null) { <span class="@(t.IsOverdue ? "text-danger fw-semibold" : "")"> · due @t.DueDate.Value.ToString("dd MMM yyyy")</span> }</div>
+                    </td>
+                    <td class="@wide">@t.ClientName</td>
+                    @if (Model.IsAdmin) { <td class="@wide">@t.AssignedToName</td> }
+                    <td class="@wide"><span class="sc-dot" style="--dot:@t.PriorityColor">@t.PriorityName</span></td>
+                    <td class="@wide text-nowrap">@if (t.DueDate == null) { <span class="text-muted">-</span> } else { <span class="@(t.IsOverdue ? "text-danger fw-semibold" : "")">@t.DueDate.Value.ToString("dd MMM yyyy")</span> }</td>
+                    <td class="@wide text-end">@t.EntryCount</td>
+                    <td class="pe-3"><span class="badge rounded-pill @SupportTaskStatuses.Badge(t.Status)">@SupportTaskStatuses.Label(t.Status)</span>@if (t.IsNew) { <div class="sc-sub">@(Model.IsAdmin ? "Not opened yet" : "New")</div> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div></div></div>
+@if (Model.Tasks.Count > shown.Count) { <p class="text-muted small mt-2">Showing @shown.Count of @Model.Tasks.Count tasks. Use the filters to see the rest.</p> }

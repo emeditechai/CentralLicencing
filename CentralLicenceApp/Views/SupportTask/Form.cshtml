@@ -1,0 +1,99 @@
+@model CentralLicenceApp.Models.ViewModels.SupportTaskFormViewModel
+@using System.Text.Json
+@using CentralLicenceApp.Models
+@{
+    var t = Model.Task;
+    var isNew = t.IsUnsaved;
+    var fixedParts = t.EntryCount > 0;   // client, type and person stay once work is logged
+    ViewData["Title"] = isNew ? "Assign a Support Task" : $"Edit {t.TaskNo}";
+    object Link(SupportLink x) => new { number = x.Number, title = x.Title, status = x.Status, linked = x.EnquiryClientId != null };
+    var init = new { TicketNumbers = t.Tickets.Select(Link), TaskNumbers = t.Tasks.Select(Link) };
+}
+@section HeadExtra { <partial name="~/Views/SupportCall/_SupportStyles.cshtml" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@ViewData["Title"]</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">The person logs visits or calls only for tasks assigned to them</p>
+    </div>
+    @if (isNew) { <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a> }
+    else { <a asp-action="Details" asp-route-id="@t.Id" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a> }
+</div>
+
+<form id="stForm" asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@(isNew ? null : t.Id)" method="post" novalidate autocomplete="off" style="max-width:900px;">
+    @Html.AntiForgeryToken()
+    <div class="card mb-3"><div class="card-body"><div class="row g-3">
+        @if (fixedParts)
+        {
+            <input type="hidden" name="EnquiryClientId" value="@t.EnquiryClientId" /><input type="hidden" name="CallType" value="@t.CallType" /><input type="hidden" name="AssignedToUserId" value="@t.AssignedToUserId" />
+            <div class="col-12"><div class="rounded-3 px-3 py-2" style="background:#f8fafc;"><span class="fw-semibold">@t.ClientName</span> · @t.TypeLabel · @t.AssignedToName<div class="sc-sub">These can't change because work is already logged.</div></div></div>
+        }
+        else
+        {
+            <div class="col-md-6"><label class="sc-label" for="EnquiryClientId">Client</label>
+                <select class="form-select" id="EnquiryClientId" name="EnquiryClientId"><option value="">Choose client</option>
+                    @foreach (var c in Model.Clients) { <option value="@c.Id" data-users="@c.UserIds" selected="@(c.Id == t.EnquiryClientId)">@c.CompanyName@(string.IsNullOrWhiteSpace(c.City) ? "" : ", " + c.City)</option> }</select></div>
+            <div class="col-md-6"><label class="sc-label" for="CallType">Support type</label>
+                <select class="form-select" id="CallType" name="CallType">@if (isNew) { <option value="">Choose type</option> }
+                    @foreach (var x in SupportCallTypes.All) { <option value="@x" selected="@(!isNew && x == t.CallType)">@SupportCallTypes.TaskLabel(x)</option> }</select></div>
+            <div class="col-md-6"><label class="sc-label" for="AssignedToUserId">Assigned to</label>
+                <select class="form-select" id="AssignedToUserId" name="AssignedToUserId"><option value="">Choose person</option>
+                    @foreach (var u in Model.Users) { <option value="@u.Id" data-name="@u.Name" selected="@(u.Id == t.AssignedToUserId)">@u.Name</option> }</select>
+                <div class="sc-sub mt-1" id="addHint" aria-live="polite"></div></div>
+        }
+        <div class="col-6 col-md-3"><label class="sc-label" for="PriorityId">Priority</label>
+            <select class="form-select" id="PriorityId" name="PriorityId">@if (isNew) { <option value="">Choose</option> }
+                @foreach (var p in Model.Priorities) { <option value="@p.Id" selected="@(!isNew && p.Id == t.PriorityId)">@p.PriorityName</option> }</select></div>
+        <div class="col-6 col-md-3"><label class="sc-label" for="DueDate">Due date <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="date" class="form-control" id="DueDate" name="DueDate" value="@t.DueDate?.ToString("yyyy-MM-dd")" /></div>
+        <div class="col-12"><label class="sc-label" for="Title">What has to be done</label>
+            <input type="text" class="form-control" id="Title" name="Title" maxlength="200" value="@t.Title" /></div>
+        <div class="col-12"><label class="sc-label" for="Instructions">Instructions <span class="text-muted fw-normal">(optional)</span></label>
+            <textarea class="form-control" id="Instructions" name="Instructions" rows="3" maxlength="2000">@t.Instructions</textarea></div>
+    </div></div></div>
+    <div class="card mb-3"><div class="card-body"><div class="row g-3">
+        <div class="col-md-6 sc-picker" data-field="TicketNumbers" data-kind="tickets" data-url="@Url.Action("Tickets", "SupportCall")" data-placeholder="Search by number or subject">
+            <label class="sc-label" for="ticketSearch">Client tickets <span class="text-muted fw-normal">(optional)</span></label><div class="sc-chips"></div>
+            <div class="position-relative"><input type="text" class="form-control" id="ticketSearch" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ticketList" />
+                <div class="dropdown-menu w-100 p-1" id="ticketList" role="listbox" aria-label="Tickets" style="max-height:280px;overflow-y:auto;"></div></div>
+        </div>
+        <div class="col-md-6 sc-picker" data-field="TaskNumbers" data-kind="tasks" data-url="@Url.Action("Tasks", "SupportCall")" data-placeholder="Search by number or title">
+            <label class="sc-label" for="taskSearch">Daily tasks <span class="text-muted fw-normal">(optional)</span></label><div class="sc-chips"></div>
+            <div class="position-relative"><input type="text" class="form-control" id="taskSearch" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="taskList" />
+                <div class="dropdown-menu w-100 p-1" id="taskList" role="listbox" aria-label="Tasks" style="max-height:280px;overflow-y:auto;"></div></div>
+        </div>
+        <div class="col-12 sc-sub mt-2">The person can read the number, subject, status and description of what you map here.</div>
+    </div></div></div>
+    <button type="submit" class="btn text-white px-4" style="background:#180a3c;border-radius:10px;" id="saveBtn"><i class="bi bi-check2 me-1"></i>@(isNew ? "Assign task" : "Save changes")</button>
+</form>
+<script type="application/json" id="stInit">@Html.Raw(JsonSerializer.Serialize(init))</script>
+@section Scripts {
+    <script src="~/js/form-post.js" asp-append-version="true"></script>
+    <script src="~/js/support-picker.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const form = document.getElementById('stForm'), init = JSON.parse(document.getElementById('stInit').textContent);
+            const value = n => Number(form.elements[n].value) || 0, client = document.getElementById('EnquiryClientId'), person = document.getElementById('AssignedToUserId');
+            const pickers = [...form.querySelectorAll('.sc-picker')].map(box => supportPicker(box, { chosen: init[box.dataset.field], clientId: () => value('EnquiryClientId'), userId: () => value('AssignedToUserId') }));
+            const lookingAfter = () => (client.selectedOptions[0]?.dataset.users || '').split(',').filter(Boolean);
+            function hint() {
+                const name = person.selectedOptions[0]?.dataset.name, add = client.value && person.value && !lookingAfter().includes(person.value);
+                document.getElementById('addHint').textContent = add ? 'This client will also be added to the clients of ' + name + '.' : '';
+            }
+            function mark() { [...person.options].forEach(o => { if (o.value) o.textContent = o.dataset.name + (lookingAfter().includes(o.value) ? ' (looks after this client)' : ''); }); hint(); }
+            if (person) {
+                client.addEventListener('change', () => {
+                    const ids = lookingAfter(); if (!person.value && ids.length === 1 && [...person.options].some(o => o.value === ids[0])) person.value = ids[0];
+                    pickers.forEach(p => p.clientChanged()); mark();
+                });
+                person.addEventListener('change', hint); mark();
+            }
+            form.addEventListener('submit', e => {
+                e.preventDefault();
+                const typed = pickers.map(p => p.pending()).find(Boolean);
+                if (typed) { const i = document.createElement('i'); i.textContent = typed; showAppAlert('warning', 'Pick it from the list', 'You typed “' + i.innerHTML + '” for a ticket or task but did not pick it. Pick it from the list, or clear the box.'); return; }
+                postInBackground(form, new FormData(form), document.getElementById('saveBtn'));
+            });
+        })();
+    </script>
+}

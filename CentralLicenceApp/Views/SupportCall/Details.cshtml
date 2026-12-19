@@ -1,0 +1,170 @@
+@model CentralLicenceApp.Models.ViewModels.SupportCallDetailsViewModel
+@using CentralLicenceApp.Models
+@{
+    var c = Model.Call;
+    ViewData["Title"] = $"{c.CallNo} · {c.TypeLabel}";
+    var linkGroups = new[] { (Title: "Tickets", Items: c.Tickets, Controller: "HelpDeskTicket", Icon: "bi-ticket-perforated"), (Title: "Tasks", Items: c.Tasks, Controller: "DailyTaskLog", Icon: "bi-list-check") };
+}
+@section HeadExtra { <partial name="_SupportStyles" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-1" style="color:#1e293b;">@c.CallNo <span class="sc-type sc-type-@c.CallType align-middle"><i class="bi @(c.IsVisit ? "bi-geo-alt" : "bi-telephone")"></i>@c.TypeLabel</span>
+            <span class="badge rounded-pill align-middle @SupportCallStatuses.Badge(c.Status)" style="font-size:.74rem;">@SupportCallStatuses.Label(c.Status)</span></h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@c.ClientName · @c.UserName</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a asp-action="Index" asp-route-from="@(new DateTime(c.CallDate.Year, c.CallDate.Month, 1).ToString("yyyy-MM-dd"))" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Log</a>
+        @if (!c.IsApproved)
+        {
+            <a asp-action="Edit" asp-route-id="@c.Id" asp-permission="SupportCall:Edit" class="btn btn-outline-primary" style="border-radius:10px;"><i class="bi bi-pencil me-1"></i>@(c.IsRejected ? "Correct and submit again" : "Edit")</a>
+            <form asp-action="Delete" method="post" asp-permission="SupportCall:Delete" data-swal-confirm="true" data-swal-title="Delete @c.CallNo?" data-swal-text="It is removed from the log and from the totals." data-swal-confirm-button="Yes, delete">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                <button type="submit" class="btn btn-outline-danger" style="border-radius:10px;" title="Delete" aria-label="Delete @c.CallNo"><i class="bi bi-trash"></i></button>
+            </form>
+        }
+        else if (Model.IsAdmin)
+        {
+            <form asp-action="Reopen" method="post" asp-permission="SupportCall:Approve" data-swal-confirm="true" data-swal-title="Remove the approval?" data-swal-text="The entry goes back to waiting, so it can be changed or rejected." data-swal-confirm-button="Yes, reopen">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                <button type="submit" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen</button>
+            </form>
+        }
+    </div>
+</div>
+
+@if (c.IsRejected)
+{
+    <div class="alert alert-danger" style="border-radius:12px;"><strong>Rejected by @c.DecidedByName on @c.DecidedAt?.ToString("dd MMM yyyy"):</strong> @c.DecisionRemarks</div>
+}
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Date</div>@c.CallDate.ToString("ddd, dd MMM yyyy")</div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Time</div>@c.When<div class="sc-sub">@SupportText.Hours(c.Minutes)</div></div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">@(c.IsVisit ? "Met with" : "Spoke to")</div>@(c.ContactName ?? "-")@if (c.ContactMobile != null) { <div class="sc-sub">@c.ContactMobile</div> }</div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Client</div>@c.ClientName<div class="sc-sub">@c.ClientCode@(c.ClientCity != null ? ", " + c.ClientCity : "")</div></div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Support person</div>@c.UserName</div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Logged</div>@c.CreatedAt.ToString("dd MMM yyyy, h:mm tt")<div class="sc-sub">@(c.CreatedByUserId == c.UserId ? "" : $"by {c.CreatedByName}")</div></div>
+            </div>
+            @if (c.SupportTaskId != null)
+            {
+                <div class="sc-stat-lbl">Support task</div>
+                <div class="mb-3"><a asp-controller="SupportTask" asp-action="Details" asp-route-id="@c.SupportTaskId" class="fw-semibold text-decoration-none">@c.SupportTaskNo</a> @c.SupportTaskTitle@(c.CompletesTask ? " (finished with this entry)" : "")</div>
+            }
+            <div class="sc-stat-lbl">Work done</div>
+            <div class="sc-pre">@c.WorkDone</div>
+        </div></div>
+
+        <div class="card mb-3"><div class="card-body">
+            <div class="row g-3">
+                @foreach (var g in linkGroups)
+                {
+                    <div class="col-md-6">
+                        <div class="sc-stat-lbl mb-1"><i class="bi @g.Icon me-1"></i>@g.Title</div>
+                        @if (!g.Items.Any()) { <span class="text-muted" style="font-size:.87rem;">None linked</span> }
+                        @foreach (var x in g.Items)
+                        {
+                            <div class="mb-1" style="font-size:.87rem;">
+                                @if (Model.IsAdmin) { <a asp-controller="@g.Controller" asp-action="Details" asp-route-id="@x.Id" class="fw-semibold text-decoration-none">@x.Number</a> } else { <span class="fw-semibold">@x.Number</span> }
+                                @x.Title <span class="badge badge-neu rounded-pill">@x.Status</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div></div>
+
+        @if (c.IsVisit)
+        {
+            <div class="card mb-3"><div class="card-header py-2">Travel allowance (TA)</div><div class="card-body p-0">
+                @if (!c.Trips.Any()) { <div class="text-muted px-3 py-3" style="font-size:.87rem;">No travel claimed.</div> }
+                else
+                {
+                    <div class="table-responsive"><table class="table tbl-clean mb-0">
+                        <thead><tr><th class="ps-3">From</th><th>To</th><th>By</th><th class="text-end">Km</th><th class="text-end pe-3">Amount</th></tr></thead>
+                        <tbody>
+                            @foreach (var t in c.Trips)
+                            {
+                                <tr><td class="ps-3">@t.FromPlace</td><td>@t.ToPlace</td><td>@t.TravelMode@if (t.RatePerKm != null) { <div class="sc-sub">@SupportText.Money(t.RatePerKm.Value) per km</div> }</td><td class="text-end">@(t.DistanceKm?.ToString("0.##") ?? "-")</td><td class="text-end pe-3">@SupportText.Money(t.Amount ?? 0)</td></tr>
+                            }
+                            <tr class="fw-semibold"><td class="ps-3" colspan="4">Claimed</td><td class="text-end pe-3">@SupportText.Money(c.TravelClaimed)</td></tr>
+                        </tbody>
+                    </table></div>
+                }
+                @if (c.Files.Any())
+                {
+                    <div class="px-3 py-2 d-flex gap-2 flex-wrap">
+                        @foreach (var file in c.Files)
+                        {
+                            <a asp-action="Bill" asp-route-id="@file.Id" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary text-truncate" style="border-radius:8px;max-width:240px;"><i class="bi @(file.StoredName.EndsWith(".pdf") ? "bi-file-earmark-pdf" : "bi-image") me-1"></i>@file.OriginalName</a>
+                        }
+                    </div>
+                }
+            </div></div>
+        }
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-3"><div class="card-body">
+            <div class="d-flex justify-content-between"><span>Pay</span><span class="fw-semibold">@SupportText.Money(c.PayAmount)</span></div>
+            @if (c.PayMissing)
+            {
+                <div class="text-danger" style="font-size:.8rem;">@(c.PayNote ?? "Pay is not set up for this date").@if (Model.IsAdmin) { <text> </text><a asp-controller="SupportPay" asp-action="Edit" asp-route-id="@c.UserId">Set up pay</a> }</div>
+            }
+            else if (!c.IsRejected) { <div class="sc-sub">@c.PayNote</div> }
+            @if (c.IsVisit)
+            {
+                <div class="d-flex justify-content-between mt-2"><span>Travel</span><span class="fw-semibold">@SupportText.Money(c.IsRejected ? 0 : c.TravelAmount)</span></div>
+                @if (c.TravelApproved < c.TravelClaimed) { <div class="sc-sub">@SupportText.Money(c.TravelClaimed) was claimed</div> }
+            }
+            <hr class="my-2" />
+            <div class="d-flex justify-content-between fw-bold" style="color:#1e293b;"><span>Total</span><span>@SupportText.Money(c.IsRejected ? 0 : c.Total)</span></div>
+            @if (c.IsApproved) { <div class="sc-sub mt-2"><i class="bi bi-check-circle-fill text-success me-1"></i>Approved by @c.DecidedByName on @c.DecidedAt?.ToString("dd MMM yyyy")@(string.IsNullOrWhiteSpace(c.DecisionRemarks) ? "" : ": " + c.DecisionRemarks)</div> }
+        </div></div>
+
+        @if (Model.IsAdmin && c.IsWaiting)
+        {
+            <div class="card mb-3" asp-permission="SupportCall:Approve"><div class="card-header py-2">Approval</div><div class="card-body">
+                @if (Model.EarlierWaiting != null)
+                {
+                    <p class="mb-0" style="font-size:.87rem;">Decide <a asp-action="Details" asp-route-id="@Model.EarlierWaiting.Id">@Model.EarlierWaiting.CallNo</a> first. It is earlier on the same day and takes the day's first hours.</p>
+                }
+                else if (c.PayMissing)
+                {
+                    <p class="mb-0" style="font-size:.87rem;">Set up the pay for this date before approving.</p>
+                }
+                else
+                {
+                    <form asp-action="Approve" method="post">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                        @if (c.TravelClaimed > 0)
+                        {
+                            <label class="sc-label" for="travelApproved">Approved travel (₹)</label>
+                            <input type="number" class="form-control mb-2" id="travelApproved" name="travelApproved" value="@c.TravelClaimed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" min="0" max="@c.TravelClaimed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)" step="any" required />
+                        }
+                        <label class="sc-label" for="approveRemarks">Remarks <span class="text-muted fw-normal">(needed when travel is reduced)</span></label>
+                        <input type="text" class="form-control mb-3" id="approveRemarks" name="remarks" maxlength="400" />
+                        <button type="submit" class="btn btn-success w-100" style="border-radius:10px;"><i class="bi bi-check2 me-1"></i>Approve</button>
+                    </form>
+                }
+                <hr />
+                <form asp-action="Reject" method="post" asp-permission="SupportCall:Reject">
+                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" />
+                    <label class="sc-label" for="rejectRemarks">Reason for rejecting</label>
+                    <input type="text" class="form-control mb-2" id="rejectRemarks" name="remarks" maxlength="400" required placeholder="What should be corrected?" />
+                    <button type="submit" class="btn btn-outline-danger w-100" style="border-radius:10px;"><i class="bi bi-x-lg me-1"></i>Reject</button>
+                </form>
+            </div></div>
+        }
+
+        <div class="card"><div class="card-header py-2">History</div><div class="card-body">
+            @foreach (var h in c.History)
+            {
+                <div class="mb-2" style="font-size:.84rem;"><span class="fw-semibold">@h.Action</span> <span class="text-muted">by @h.ByName, @h.At.ToString("dd MMM yyyy, h:mm tt")</span>@if (h.Remarks != null) { <div class="sc-sub">@h.Remarks</div> }</div>
+            }
+        </div></div>
+    </div>
+</div>

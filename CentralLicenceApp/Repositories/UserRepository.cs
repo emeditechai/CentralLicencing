@@ -324,6 +324,22 @@ namespace CentralLicenceApp.Repositories
                 blockers.Add($"{financeWorkflowCount} finance processing record(s) completed by this user");
             }
 
+            var supportEntries = await conn.ExecuteScalarAsync<int>(@"
+                IF OBJECT_ID('dbo.SupportCall', 'U') IS NULL SELECT 0
+                ELSE SELECT COUNT(1) FROM dbo.SupportCall WHERE UserId = @Id OR CreatedByUserId = @Id OR DecidedByUserId = @Id", new { Id = id });
+            if (supportEntries > 0)
+            {
+                blockers.Add($"{supportEntries} support visit / phone call record(s)");
+            }
+
+            var supportTasks = await conn.ExecuteScalarAsync<int>(@"
+                IF OBJECT_ID('dbo.SupportTask', 'U') IS NULL SELECT 0
+                ELSE SELECT COUNT(1) FROM dbo.SupportTask WHERE AssignedToUserId = @Id OR CreatedByUserId = @Id", new { Id = id });
+            if (supportTasks > 0)
+            {
+                blockers.Add($"{supportTasks} support task(s)");
+            }
+
             if (!blockers.Any())
             {
                 return (true, null);

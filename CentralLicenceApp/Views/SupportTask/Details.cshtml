@@ -1,0 +1,98 @@
+@model CentralLicenceApp.Models.ViewModels.SupportTaskDetailsViewModel
+@using CentralLicenceApp.Models
+@{
+    var t = Model.Task;
+    ViewData["Title"] = $"{t.TaskNo} · Support Task";
+    var groups = new[] { (Title: "Client tickets", Items: t.Tickets, Controller: "HelpDeskTicket", Icon: "bi-ticket-perforated", IsHtml: false), (Title: "Daily tasks", Items: t.Tasks, Controller: "DailyTaskLog", Icon: "bi-list-check", IsHtml: true) };
+}
+@section HeadExtra { <partial name="~/Views/SupportCall/_SupportStyles.cshtml" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-1" style="color:#1e293b;">@t.Title</h4>
+        <div class="d-flex align-items-center gap-2 flex-wrap"><span class="text-muted" style="font-size:.85rem;">@t.TaskNo</span>
+            <span class="sc-type sc-type-@t.CallType"><i class="bi @(t.IsVisit ? "bi-geo-alt" : "bi-telephone")"></i>@t.TypeLabel</span>
+            <span class="badge rounded-pill @SupportTaskStatuses.Badge(t.Status)">@SupportTaskStatuses.Label(t.Status)</span></div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        @if (Model.IsAdmin) { <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Tasks</a> }
+        else { <a asp-controller="SupportCall" asp-action="MyClients" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>My Clients</a> }
+        @if (t.IsOpen)
+        {
+            @if (Model.IsAdmin) { <a asp-action="Edit" asp-route-id="@t.Id" asp-permission="SupportTask:Edit" class="btn btn-outline-primary" style="border-radius:10px;"><i class="bi bi-pencil me-1"></i>Edit</a> }
+            @if (t.EntryCount > 0)
+            {
+                <form asp-action="Complete" method="post" data-swal-confirm="true" data-swal-title="Mark @t.TaskNo as completed?" data-swal-text="Nothing more can be logged for it." data-swal-confirm-button="Yes, completed">
+                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id" /><button type="submit" class="btn btn-outline-success" style="border-radius:10px;"><i class="bi bi-check2-circle me-1"></i>Mark completed</button></form>
+            }
+            <a asp-controller="SupportCall" asp-action="Create" asp-route-taskId="@t.Id" asp-permission="SupportCall:Create" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi @(t.IsVisit ? "bi-geo-alt" : "bi-telephone") me-1"></i>@(t.IsVisit ? "Log visit" : "Log call")</a>
+        }
+        else if (Model.IsAdmin)
+        {
+            <form asp-action="Reopen" method="post" asp-permission="SupportTask:Edit" data-swal-confirm="true" data-swal-title="Reopen @t.TaskNo?" data-swal-text="@t.AssignedToName can log for it again." data-swal-confirm-button="Yes, reopen">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id" /><button type="submit" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-counterclockwise me-1"></i>Reopen</button></form>
+        }
+    </div>
+</div>
+@if (t.Status == SupportTaskStatuses.Cancelled) { <div class="alert alert-secondary" style="border-radius:12px;"><strong>Cancelled:</strong> @t.CancelReason</div> }
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <div class="row g-3">
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Client</div>@t.ClientName<div class="sc-sub">@t.ClientCode@(t.ClientCity != null ? ", " + t.ClientCity : "")</div></div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Assigned to</div>@t.AssignedToName@if (Model.IsAdmin) { <div class="sc-sub">@(t.SeenAt == null ? "Not opened yet" : $"Opened {t.SeenAt:dd MMM yyyy, h:mm tt}")</div> }</div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Priority</div><span class="sc-dot" style="--dot:@t.PriorityColor">@t.PriorityName</span></div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Due</div><span class="@(t.IsOverdue ? "text-danger fw-semibold" : "")">@(t.DueDate?.ToString("dd MMM yyyy") ?? "-")@(t.IsOverdue ? " (overdue)" : "")</span></div>
+                <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Assigned by</div>@t.CreatedByName<div class="sc-sub">@t.CreatedAt.ToString("dd MMM yyyy, h:mm tt")</div></div>
+                @if (t.CompletedAt != null) { <div class="col-sm-6 col-md-4"><div class="sc-stat-lbl">Completed</div>@t.CompletedAt.Value.ToString("dd MMM yyyy, h:mm tt")</div> }
+            </div>
+            @if (t.Instructions != null) { <div class="sc-stat-lbl mt-3">Instructions</div><div class="sc-pre">@t.Instructions</div> }
+        </div></div>
+
+        @foreach (var g in groups.Where(g => g.Items.Any()))
+        {
+            <div class="card mb-3"><div class="card-header py-2"><i class="bi @g.Icon me-1"></i>@g.Title</div><div class="card-body d-grid gap-2">
+                @foreach (var x in g.Items)
+                {
+                    var text = g.IsHtml ? SupportText.Plain(x.Description) : x.Description?.Trim() ?? "";
+                    <details class="sc-task" open="@(g.Items.Count == 1)">
+                        <summary><span class="fw-semibold">@x.Number</span> @x.Title <span class="badge badge-neu rounded-pill">@x.Status</span></summary>
+                        <div class="sc-sub mt-1">@(x.PriorityName != null ? x.PriorityName + " priority · " : "")Created @x.CreatedAt.ToString("dd MMM yyyy")@if (Model.IsAdmin) { <text> · </text><a asp-controller="@g.Controller" asp-action="Details" asp-route-id="@x.Id">Open</a> }</div>
+                        <div class="sc-pre mt-1" style="font-size:.88rem;">@(text.Length > 0 ? text : "No description")</div>
+                    </details>
+                }
+            </div></div>
+        }
+
+        <div class="card mb-3"><div class="card-header py-2">Visits and calls for this task</div><div class="card-body p-0">
+            @if (!t.Entries.Any()) { <div class="text-muted px-3 py-3" style="font-size:.87rem;">Nothing logged yet.</div> }
+            @foreach (var e in t.Entries)
+            {
+                <div class="px-3 py-2 border-bottom d-flex justify-content-between gap-2" style="font-size:.87rem;">
+                    <div style="min-width:0;"><a asp-controller="SupportCall" asp-action="Details" asp-route-id="@e.Id" class="fw-semibold text-decoration-none">@e.CallNo</a> @e.StartAt.ToString("dd MMM yyyy"), @e.When<div class="sc-sub text-truncate">@e.WorkDone</div></div>
+                    <div><span class="badge rounded-pill @SupportCallStatuses.Badge(e.Status)">@SupportCallStatuses.Short(e.Status)</span></div>
+                </div>
+            }
+        </div></div>
+    </div>
+    <div class="col-lg-4">
+        @if (Model.IsAdmin && t.IsOpen)
+        {
+            <div class="card mb-3" asp-permission="SupportTask:Edit"><div class="card-header py-2">Cancel task</div><div class="card-body">
+                <form asp-action="Cancel" method="post">
+                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@t.Id" />
+                    <label class="sc-label" for="reason">Reason</label>
+                    <input type="text" class="form-control mb-2" id="reason" name="reason" maxlength="400" required />
+                    <button type="submit" class="btn btn-outline-danger w-100" style="border-radius:10px;">Cancel this task</button>
+                </form>
+            </div></div>
+        }
+        <div class="card"><div class="card-header py-2">History</div><div class="card-body">
+            @foreach (var h in t.History)
+            {
+                <div class="mb-2" style="font-size:.84rem;"><span class="fw-semibold">@h.Action</span> <span class="text-muted">by @h.ByName, @h.At.ToString("dd MMM yyyy, h:mm tt")</span>@if (h.Remarks != null) { <div class="sc-sub">@h.Remarks</div> }</div>
+            }
+        </div></div>
+    </div>
+</div>

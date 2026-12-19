@@ -100,6 +100,16 @@ namespace CentralLicenceApp.Filters
             var allowed = await _permissionService.HasPermissionAsync(userId, roleId, controller, action, requiredPerm);
             if (!allowed)
             {
+                // The site opens on the dashboard: roles without it go to their own start page instead of "Access Denied".
+                var role = user.FindFirstValue(ClaimTypes.Role);
+                if (string.Equals(controller, "Dashboard", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(action, "Index", StringComparison.OrdinalIgnoreCase)
+                    && !Helpers.RoleHome.IsDashboard(role))
+                {
+                    var home = Helpers.RoleHome.For(role);
+                    context.Result = new RedirectToActionResult(home.Action, home.Controller, null);
+                    return;
+                }
                 Deny(context);
             }
         }

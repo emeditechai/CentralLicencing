@@ -31,20 +31,13 @@ namespace CentralLicenceApp.Controllers
             _environment = environment;
         }
 
-        private static readonly HashSet<string> CrmOnlyRoles = new(StringComparer.OrdinalIgnoreCase)
-            { "ClientTicket", "Ticket Admin", "Ticket Agent" };
-
-        private bool IsCrmOnlyRole() => CrmOnlyRoles.Contains(User.FindFirstValue(ClaimTypes.Role) ?? "");
-
-        private IActionResult RedirectToDefaultHome()
-            => IsCrmOnlyRole()
-                ? RedirectToAction("MyTickets", "HelpDeskTicket")
-                : RedirectToAction("Index", "Dashboard");
+        private IActionResult RedirectToDefaultHome() => RedirectToDefaultHome(User.FindFirstValue(ClaimTypes.Role) ?? "");
 
         private IActionResult RedirectToDefaultHome(string roleName)
-            => CrmOnlyRoles.Contains(roleName)
-                ? RedirectToAction("MyTickets", "HelpDeskTicket")
-                : RedirectToAction("Index", "Dashboard");
+        {
+            var (action, controller) = Helpers.RoleHome.For(roleName);
+            return RedirectToAction(action, controller);
+        }
 
         [HttpGet]
         [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

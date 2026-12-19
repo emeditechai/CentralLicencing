@@ -62,6 +62,8 @@ builder.Services.AddScoped<IClientScopeOfWorkRepository>(_ => new ClientScopeOfW
 // Scope of Work → client portal (secure link, OTP, e-signature)
 builder.Services.AddScoped<IScopeOfWorkShareRepository>(_ => new ScopeOfWorkShareRepository(connStr));
 builder.Services.AddScoped<IScopeOfWorkShareService, ScopeOfWorkShareService>();
+// Business Unit › Support Calls & Visits (client assignment, pay setup, visit / call log)
+builder.Services.AddScoped<ISupportRepository>(_ => new SupportRepository(connStr));
 // Business Unit › Offer & Appointment Letters (templates, issue, OTP + e-signature by the candidate)
 builder.Services.AddScoped<IOfferLetterRepository>(_ => new OfferLetterRepository(connStr));
 builder.Services.AddScoped<IOfferLetterShareService, OfferLetterShareService>();
@@ -151,6 +153,7 @@ builder.Services.AddScoped<IApplicationCompanyValidityService, ApplicationCompan
 builder.Services.AddScoped<IEnquiryRepository>(_ => new EnquiryRepository(connStr));
 builder.Services.AddSingleton<IEnquiryNotificationService, EnquiryNotificationService>();
 builder.Services.AddHostedService<EnquiryReminderService>();
+builder.Services.AddSingleton<ISupportNotificationService, SupportNotificationService>();
 builder.Services.AddScoped<IViewRenderService, ViewRenderService>();
 builder.Services.AddSingleton<IBrowserProvider, BrowserProvider>();
 builder.Services.AddScoped<IDocumentPdfService, DocumentPdfService>();
@@ -391,6 +394,17 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
         logger.LogWarning(ex, "Client Enquiry table seeding encountered an error (non-blocking).");
+    }
+
+    // Business Unit › Support Calls & Visits: role, tables + menu (needs the enquiry, ticket and task tables above)
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<ISupportRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Support Calls & Visits seeding encountered an error (non-blocking).");
     }
 
     // Ensure WhatsApp tables + Administration › WhatsApp Config menu exist

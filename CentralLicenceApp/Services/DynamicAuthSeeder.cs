@@ -50,6 +50,8 @@ namespace CentralLicenceApp.Services
         private static readonly string[] R_TicketAdmin = { "Administrator", "Ticket Admin" };
         private static readonly string[] R_AllAuth = { "Administrator", "Staff", "Finance", "Ticket Admin", "Ticket Agent", "ClientTicket" };
         private static readonly string[] R_EnquiryAccess = { "Administrator", "Ticket Admin" };
+        private static readonly string[] R_SupportAccess = { "Administrator", "Ticket Admin", "Support" };
+        private static readonly string[] R_NonClientAndSupport = { "Administrator", "Staff", "Finance", "Ticket Admin", "Support" };
         private static readonly string[] EnquiryPerms = { "View", "Create", "Edit", "Delete", "Export" };
         private static readonly string[] CrudPerms = { "View", "Create", "Edit", "Delete" };
         private static readonly string[] ViewExport = { "View", "Export" };
@@ -106,7 +108,7 @@ namespace CentralLicenceApp.Services
                 }),
 
             // ── Business Unit ──
-            new MenuDef("Business Unit", "Collapsible", null, null, "bi bi-diagram-2", ViewOnly, R_AllNonClient,
+            new MenuDef("Business Unit", "Collapsible", null, null, "bi bi-diagram-2", ViewOnly, R_NonClientAndSupport,
                 Children: new[]
                 {
                     new MenuDef("Expenses & Advance", "Collapsible", null, null, "bi bi-arrow-left-right", ViewOnly, R_AllNonClient,
@@ -137,6 +139,16 @@ namespace CentralLicenceApp.Services
                     new MenuDef("Campaign", "Link", "Campaign", "Index", "bi bi-megaphone", CrudPerms, R_Admin),
                     new MenuDef("Client Scope of Work Agreement", "Link", "ClientScopeOfWork", "Index", "bi bi-file-earmark-ruled", new[]{"View","Create","Edit","Delete","Print"}, R_AllNonClient),
                     new MenuDef("Offer & Appointment Letters", "Link", "OfferLetter", "Index", "bi bi-envelope-paper", new[]{"View","Create","Edit","Delete","Print"}, R_Admin),
+                    // Scripts 111 and 112 also give the Support role the log (without Approve / Reject) and View on its tasks.
+                    new MenuDef("Support Calls & Visits", "Collapsible", null, null, "bi bi-telephone-outbound", ViewOnly, R_SupportAccess,
+                        Children: new[]
+                        {
+                            new MenuDef("My Clients",        "Link", "SupportCall",       "MyClients", "bi bi-building",     ViewOnly, new[]{"Support"}),
+                            new MenuDef("Support Tasks",     "Link", "SupportTask",       "Index",     "bi bi-clipboard-check", new[]{"View","Create","Edit"}, R_TicketAdmin),
+                            new MenuDef("Call & Visit Log",  "Link", "SupportCall",       "Index",     "bi bi-journal-text", new[]{"View","Create","Edit","Delete","Approve","Reject"}, R_TicketAdmin),
+                            new MenuDef("Client Assignment", "Link", "SupportAssignment", "Index",     "bi bi-person-check", new[]{"View","Edit"}, R_TicketAdmin),
+                            new MenuDef("Pay Setup",         "Link", "SupportPay",        "Index",     "bi bi-cash-coin",    new[]{"View","Edit"}, R_TicketAdmin),
+                        }),
                     new MenuDef("Task Payout", "Collapsible", null, null, "bi bi-gear", ViewOnly, R_AdminFinance,
                         Children: new[]
                         {
@@ -324,7 +336,7 @@ namespace CentralLicenceApp.Services
             sb.AppendLine();
 
             // Declare role IDs
-            var allRoles = new[] { "Administrator", "Staff", "Finance", "Ticket Admin", "Ticket Agent", "ClientTicket" };
+            var allRoles = new[] { "Administrator", "Staff", "Finance", "Ticket Admin", "Ticket Agent", "ClientTicket", "Support" };
             foreach (var r in allRoles)
                 sb.AppendLine($"    DECLARE @R_{RoleVar(r)} INT = (SELECT Id FROM RoleMaster WHERE RoleName = N'{Esc(r)}');");
             sb.AppendLine();

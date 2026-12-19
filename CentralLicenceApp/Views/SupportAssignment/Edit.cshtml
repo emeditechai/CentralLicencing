@@ -1,0 +1,48 @@
+@model CentralLicenceApp.Models.ViewModels.SupportAssignmentViewModel
+@{ ViewData["Title"] = $"Assign Clients · {Model.User.Name}"; }
+@section HeadExtra { <partial name="~/Views/SupportCall/_SupportStyles.cshtml" /> }
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Assign Clients</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@Model.User.Name</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a>
+</div>
+<form asp-action="Edit" asp-route-id="@Model.User.Id" method="post">
+    @Html.AntiForgeryToken()
+    <div class="card"><div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <input type="search" class="form-control form-control-sm" style="max-width:280px;border-radius:10px;" id="find" placeholder="Search client, code or city" aria-label="Search clients" autocomplete="off" />
+        <div class="d-flex align-items-center gap-3">
+            <span class="small text-muted"><span id="count">0</span> selected</span>
+            <button type="submit" class="btn btn-sm text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-check2 me-1"></i>Save</button>
+        </div>
+    </div><div class="card-body p-0" id="rows">
+        @if (!Model.Clients.Any()) { <p class="text-muted text-center py-5 mb-0">There are no enquiry clients yet. Add them in CRM › Client Enquiry › Enquiry Clients.</p> }
+        @foreach (var c in Model.Clients)
+        {
+            <label class="d-flex align-items-center gap-3 px-3 py-2 border-bottom" style="cursor:pointer;" data-find="@($"{c.CompanyName} {c.ClientCode} {c.City}".ToLowerInvariant())">
+                <input type="checkbox" class="form-check-input m-0 flex-shrink-0" name="clientIds" value="@c.Id" checked="@c.Assigned" />
+                <span class="flex-grow-1"><span class="fw-semibold" style="font-size:.9rem;">@c.CompanyName</span>@if (!c.IsActive) { <span class="badge badge-neu rounded-pill ms-1">Inactive</span> }
+                    <span class="d-block text-muted" style="font-size:.76rem;">@c.ClientCode@(string.IsNullOrWhiteSpace(c.City) ? "" : " · " + c.City)</span></span>
+                @if (c.AlsoAssignedTo != null) { <span class="text-muted text-end" style="font-size:.76rem;">Also with @c.AlsoAssignedTo</span> }
+            </label>
+        }
+        <p class="text-muted text-center py-4 mb-0 d-none" id="none">No client matches.</p>
+    </div></div>
+</form>
+@section Scripts {
+    <script>
+        (function () {
+            const rows = [...document.querySelectorAll('#rows label')], find = document.getElementById('find');
+            const count = () => document.getElementById('count').textContent = document.querySelectorAll('#rows input:checked').length;
+            find.addEventListener('input', () => {
+                const q = find.value.trim().toLowerCase(); let any = false;
+                rows.forEach(r => { const hit = r.dataset.find.includes(q); r.classList.toggle('d-flex', hit); r.classList.toggle('d-none', !hit); any = any || hit; });
+                document.getElementById('none').classList.toggle('d-none', any || !rows.length);
+            });
+            find.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });   // Enter in the search box must not save
+            document.getElementById('rows').addEventListener('change', count);
+            count();
+        })();
+    </script>
+}

@@ -1,0 +1,179 @@
+@model CentralLicenceApp.Models.ViewModels.SupportCallFormViewModel
+@using System.Text.Json
+@using CentralLicenceApp.Models
+@{
+    var c = Model.Call;
+    var isPhone = c.CallType == SupportCallTypes.Phone;
+    ViewData["Title"] = Model.IsNew ? "Log a Visit or Call" : $"Edit {c.CallNo}";
+    object Link(SupportLink x) => new { number = x.Number, title = x.Title, status = x.Status, linked = x.EnquiryClientId != null };
+    var init = new
+    {
+        id = Model.IsNew ? (int?)null : c.Id, type = c.CallType, clientId = c.EnquiryClientId, clientName = c.ClientName, taskId = c.SupportTaskId,
+        contacts = Model.Contacts.Select(k => new { name = k.Name, role = k.Role, mobile = k.Mobile }),
+        TicketNumbers = c.Tickets.Select(Link), TaskNumbers = c.Tasks.Select(Link), trips = c.Trips,
+        files = c.Files.Select(f => new { id = f.Id, name = f.OriginalName, size = f.FileSize, url = Url.Action("Bill", new { id = f.Id }) })
+    };
+}
+@section HeadExtra { <partial name="_SupportStyles" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;" id="scTitle">@(Model.IsNew ? (isPhone ? "Log a Phone Call" : "Log a Visit") : $"Edit {c.CallNo}")</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(Model.IsNew ? "Saved entries go for approval" : $"{c.TypeLabel} by {c.UserName}")</p>
+    </div>
+    @if (Model.IsNew) { <a asp-action="@(Model.IsAdmin ? "Index" : "MyClients")" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a> }
+    else { <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a> }
+</div>
+
+@if (c.IsRejected)
+{
+    <div class="alert alert-danger" style="border-radius:12px;"><strong>Rejected by @c.DecidedByName:</strong> @c.DecisionRemarks<div class="small">Correct it and save to submit it again.</div></div>
+}
+
+<form id="scForm" asp-action="@(Model.IsNew ? "Create" : "Edit")" asp-route-id="@(Model.IsNew ? null : c.Id)" method="post" enctype="multipart/form-data" novalidate autocomplete="off"
+      data-tasks="@Url.Action("OpenTasks")" data-pay="@Url.Action("PayPreview")">
+    @Html.AntiForgeryToken()
+    <div class="row g-3">
+        <div class="col-lg-8">
+            <div class="card mb-3"><div class="card-body">
+                <div class="row g-3">
+                    @if (Model.IsNew && Model.IsAdmin)
+                    {
+                        <div class="col-md-6">
+                            <label class="sc-label" for="UserId">Support person</label>
+                            <select class="form-select" name="UserId" id="UserId">
+                                @if (Model.Users.Count > 1) { <option value="">Choose person</option> }
+                                @foreach (var u in Model.Users) { <option value="@u.Id" selected="@(u.Id == c.UserId)">@u.Name</option> }
+                            </select>
+                        </div>
+                    }
+                    else { <input type="hidden" name="UserId" id="UserId" value="@c.UserId" /> }
+                    @if (Model.IsNew)
+                    {
+                        <div class="@(Model.IsAdmin ? "col-md-6" : "col-12")">
+                            <label class="sc-label" for="SupportTaskId">Task</label>
+                            <select class="form-select" name="SupportTaskId" id="SupportTaskId" disabled><option value="">Loading…</option></select>
+                            <div class="sc-sub mt-1 d-none" id="noTasks">There is no open task for this person.
+                                @if (Model.IsAdmin) { <a asp-controller="SupportTask" asp-action="Create" asp-permission="SupportTask:Create">Assign a task</a> }
+                            </div>
+                        </div>
+                        <div class="col-12 d-none" id="taskBox"><div class="rounded-3 px-3 py-2" style="background:#f8fafc;">
+                            <span class="fw-semibold" id="taskClient"></span> <span class="badge badge-neu rounded-pill ms-1" id="taskType"></span>
+                            <div class="sc-sub sc-pre" id="taskNote"></div>
+                        </div></div>
+                    }
+                    else
+                    {
+                        <div class="col-12"><div class="rounded-3 px-3 py-2" style="background:#f8fafc;">
+                            <span class="fw-semibold">@c.ClientName</span>@if (c.SupportTaskNo != null) { <div class="sc-sub">@c.SupportTaskNo · @c.SupportTaskTitle</div> }
+                        </div></div>
+                    }
+                    <div class="col-12 col-sm-4">
+                        <label class="sc-label" for="CallDate">Date</label>
+                        <input type="date" class="form-control" name="CallDate" id="CallDate" max="@Model.Today.ToString("yyyy-MM-dd")" value="@((Model.IsNew ? Model.Today : c.CallDate).ToString("yyyy-MM-dd"))" />
+                    </div>
+                    <div class="col-6 col-sm-4">
+                        <label class="sc-label" for="StartTime">Start time</label>
+                        <input type="time" class="form-control" name="StartTime" id="StartTime" value="@(Model.IsNew ? "" : c.StartAt.ToString("HH:mm"))" />
+                    </div>
+                    <div class="col-6 col-sm-4" data-for="Visit">
+                        <label class="sc-label" for="EndTime">End time</label>
+                        <input type="time" class="form-control" name="EndTime" id="EndTime" value="@(Model.IsNew || isPhone ? "" : c.EndAt.ToString("HH:mm"))" />
+                    </div>
+                    <div class="col-6 col-sm-4" data-for="Phone">
+                        <label class="sc-label" for="Minutes">Minutes on the call</label>
+                        <input type="number" class="form-control" name="Minutes" id="Minutes" min="1" max="600" inputmode="numeric" value="@(!Model.IsNew && isPhone ? c.Minutes : "")" />
+                    </div>
+                    <div class="col-12 d-none" id="nextDayBox">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="EndsNextDay" id="EndsNextDay" value="true" checked="@(c.EndAt.Date > c.StartAt.Date)" />
+                            <label class="form-check-label small" for="EndsNextDay">The end time is not after the start time. Tick this if the visit ended the next day.</label>
+                        </div>
+                    </div>
+                    <div class="col-sm-8">
+                        <label class="sc-label" for="ContactName"><span id="contactLabel">Met with</span> <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" name="ContactName" id="ContactName" maxlength="150" list="contactNames" value="@c.ContactName" placeholder="Name of the person at the client" />
+                        <datalist id="contactNames"></datalist>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="sc-label" for="ContactMobile">Mobile <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="tel" class="form-control" name="ContactMobile" id="ContactMobile" maxlength="20" value="@c.ContactMobile" />
+                    </div>
+                </div>
+            </div></div>
+
+            <div class="card mb-3"><div class="card-body">
+                <label class="sc-label" for="WorkDone">Work done</label>
+                <textarea class="form-control mb-3" name="WorkDone" id="WorkDone" rows="4" maxlength="2000" placeholder="What was the problem or request, and what did you do?">@c.WorkDone</textarea>
+                <div class="row g-3">
+                    <div class="col-md-6 sc-picker" data-field="TicketNumbers" data-kind="tickets" data-url="@Url.Action("Tickets")" data-placeholder="Search by number or subject">
+                        <label class="sc-label" for="ticketSearch">Tickets <span class="text-muted fw-normal">(optional, add as many as needed)</span></label>
+                        <div class="sc-chips"></div>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="ticketSearch" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ticketList" />
+                            <div class="dropdown-menu w-100 p-1" id="ticketList" role="listbox" aria-label="Tickets" style="max-height:280px;overflow-y:auto;"></div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 sc-picker" data-field="TaskNumbers" data-kind="tasks" data-url="@Url.Action("Tasks")" data-placeholder="Search by number or title">
+                        <label class="sc-label" for="taskSearch">Tasks <span class="text-muted fw-normal">(optional, add as many as needed)</span></label>
+                        <div class="sc-chips"></div>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="taskSearch" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="taskList" />
+                            <div class="dropdown-menu w-100 p-1" id="taskList" role="listbox" aria-label="Tasks" style="max-height:280px;overflow-y:auto;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div></div>
+
+            <div class="card mb-3" data-for="Visit"><div class="card-body">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                    <div><div class="fw-semibold" style="color:#1e293b;">Travel allowance (TA)</div><div class="sc-sub" id="rateHint">Enter what you spent on each trip.</div></div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" style="border-radius:10px;" id="addTrip"><i class="bi bi-plus-lg me-1"></i>Add trip</button>
+                </div>
+                <div id="trips"></div>
+                <div class="sc-sub" id="noTrips">No travel claimed. Add a trip to claim travel for this visit.</div>
+                <hr />
+                <label class="sc-label" for="billInput">Bills or tickets <span class="text-muted fw-normal">(optional, up to 5 pictures or PDFs of 5 MB)</span></label>
+                <div class="d-grid gap-1 mb-2" id="bills"></div>
+                <input type="file" class="form-control" id="billInput" multiple accept="image/jpeg,image/png,image/webp,application/pdf" />
+            </div></div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card" style="position:sticky;top:80px;"><div class="card-body">
+                <div class="sc-stat-lbl">Time</div><div class="sc-stat-num mb-2" id="sumTime">-</div>
+                <div class="sc-stat-lbl">Pay</div><div class="fw-semibold mb-2" style="color:#1e293b;" id="sumPay" aria-live="polite">-</div>
+                <div data-for="Visit"><div class="sc-stat-lbl">Travel</div><div class="fw-semibold mb-2" style="color:#1e293b;" id="sumTravel">₹0</div></div>
+                @if (Model.IsNew || c.SupportTaskId != null)
+                {
+                    <div class="form-check mt-3">
+                        <input class="form-check-input" type="checkbox" name="CompletesTask" id="CompletesTask" value="true" checked="@c.CompletesTask" />
+                        <label class="form-check-label small" for="CompletesTask">The work of this task is finished</label>
+                    </div>
+                }
+                <button type="submit" class="btn text-white w-100 mt-2" style="background:#180a3c;border-radius:10px;" id="saveBtn"><i class="bi bi-check2 me-1"></i>@(c.IsRejected ? "Submit again" : Model.IsNew ? "Submit" : "Save changes")</button>
+            </div></div>
+        </div>
+    </div>
+</form>
+
+<template id="tripTemplate">
+    <div class="border rounded-3 px-2 pt-1 pb-2 mb-2"><div class="row g-2 align-items-end">
+        <div class="col-6"><span class="sc-sub">From</span><input type="text" class="form-control form-control-sm" data-f="FromPlace" data-label="From" maxlength="150" /></div>
+        <div class="col-6"><span class="sc-sub">To</span><input type="text" class="form-control form-control-sm" data-f="ToPlace" data-label="To" maxlength="150" /></div>
+        <div class="col-12 col-sm-4"><span class="sc-sub">By</span>
+            <select class="form-select form-select-sm" data-f="TravelMode" data-label="Travelled by">@foreach (var m in SupportTravelModes.All) { <option>@m</option> }</select></div>
+        <div class="col-4 col-sm-2"><span class="sc-sub">Km</span><input type="number" class="form-control form-control-sm" data-f="DistanceKm" data-label="Distance in km" min="0" step="any" inputmode="decimal" /></div>
+        <div class="col-4 col-sm-3"><span class="sc-sub">Amount (₹)</span><input type="number" class="form-control form-control-sm" data-f="Amount" data-label="Amount in rupees" min="0" step="any" inputmode="decimal" /></div>
+        <div class="col-4 col-sm-3 d-flex gap-1 justify-content-end">
+            <button type="button" class="btn btn-sm btn-outline-secondary px-2" data-act="return" title="Add the return trip" aria-label="Add the return trip"><i class="bi bi-arrow-left-right"></i></button>
+            <button type="button" class="btn btn-sm btn-outline-danger px-2" data-act="remove" title="Remove trip" aria-label="Remove trip"><i class="bi bi-trash"></i></button>
+        </div>
+    </div></div>
+</template>
+<script type="application/json" id="scInit">@Html.Raw(JsonSerializer.Serialize(init))</script>
+@section Scripts {
+    <script src="~/js/form-post.js" asp-append-version="true"></script>
+    <script src="~/js/support-picker.js" asp-append-version="true"></script>
+    <script src="~/js/support-call-form.js" asp-append-version="true"></script>
+}

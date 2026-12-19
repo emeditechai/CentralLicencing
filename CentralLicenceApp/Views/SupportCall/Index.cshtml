@@ -1,0 +1,173 @@
+@model CentralLicenceApp.Models.ViewModels.SupportCallIndexViewModel
+@using CentralLicenceApp.Models
+@using CentralLicenceApp.Models.ViewModels
+@{
+    ViewData["Title"] = "Call & Visit Log";
+    var f = Model.Filter;
+    var counted = Model.Counted.ToList();
+    var visits = counted.Where(c => c.IsVisit).ToList();
+    var calls = counted.Where(c => !c.IsVisit).ToList();
+    var approved = counted.Where(c => c.IsApproved).ToList();
+    var waiting = counted.Where(c => c.IsWaiting).ToList();
+    var shown = Model.Calls.Take(SupportCallIndexViewModel.MaxRows).ToList();
+    var canApprove = Model.IsAdmin && shown.Any(c => c.IsWaiting);
+    var backUrl = Context.Request.Path + Context.Request.QueryString;
+    string D(DateTime d) => d.ToString("yyyy-MM-dd");
+    string Short(string s) => s.Length <= 90 ? s : s[..90].TrimEnd() + "…";
+    // On a phone the client, person, status and travel are shown inside the remaining columns.
+    const string wide = "d-none d-md-table-cell", narrow = "d-md-none";
+    // Attention outside what is listed now: administrators see what waits, support users what was rejected.
+    var attentionStatus = Model.IsAdmin ? SupportCallStatuses.Submitted : SupportCallStatuses.Rejected;
+    var attentionShown = Model.Calls.Count(c => c.Status == attentionStatus);
+}
+@section HeadExtra { <partial name="_SupportStyles" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Call &amp; Visit Log</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(Model.IsAdmin ? "Visits and phone calls of all support users" : "Your visits and phone calls")</p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        @if (Model.IsAdmin)
+        {
+            <a asp-controller="SupportTask" asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-clipboard-check me-1"></i>Support Tasks</a>
+            <a asp-controller="SupportAssignment" asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-person-check me-1"></i>Client Assignment</a>
+            <a asp-controller="SupportPay" asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-cash-coin me-1"></i>Pay Setup</a>
+        }
+        <a asp-action="Create" asp-route-userId="@f.UserId" asp-permission="SupportCall:Create" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Log visit or call</a>
+    </div>
+</div>
+
+@if (Model.AttentionCount > attentionShown && Model.AttentionOldest != null)
+{
+    <div class="alert @(Model.IsAdmin ? "alert-warning" : "alert-danger") d-flex align-items-center justify-content-between flex-wrap gap-2 py-2" style="border-radius:12px;">
+        <span><i class="bi bi-exclamation-circle me-1"></i>@Model.AttentionCount @(Model.AttentionCount == 1 ? "entry" : "entries") @(Model.IsAdmin ? "waiting for approval" : "rejected") since @Model.AttentionOldest.Value.ToString("dd MMM yyyy")</span>
+        <a asp-action="Index" asp-route-status="@attentionStatus" asp-route-from="@D(Model.AttentionOldest.Value)" class="btn btn-sm btn-outline-dark" style="border-radius:8px;">Show all</a>
+    </div>
+}
+
+<form method="get" class="card mb-3"><div class="card-body py-3">
+    <div class="sc-filters @(Model.IsAdmin ? "" : "sc-filters-own")">
+        <div><label class="sc-label" for="from">From</label><input type="date" class="form-control form-control-sm" id="from" name="from" value="@D(f.From)" /></div>
+        <div><label class="sc-label" for="to">To</label><input type="date" class="form-control form-control-sm" id="to" name="to" value="@D(f.To)" /></div>
+        @if (Model.IsAdmin)
+        {
+            <div><label class="sc-label" for="userId">Person</label>
+                <select class="form-select form-select-sm" id="userId" name="userId"><option value="">Everyone</option>@foreach (var u in Model.Users) { <option value="@u.Id" selected="@(u.Id == f.UserId)">@u.Name</option> }</select></div>
+        }
+        <div><label class="sc-label" for="clientId">Client</label>
+            <select class="form-select form-select-sm" id="clientId" name="clientId"><option value="">All clients</option>@foreach (var c in Model.Clients) { <option value="@c.Id" selected="@(c.Id == f.ClientId)">@c.CompanyName</option> }</select></div>
+        <div><label class="sc-label" for="type">Type</label>
+            <select class="form-select form-select-sm" id="type" name="type"><option value="">All</option>@foreach (var t in SupportCallTypes.All) { <option value="@t" selected="@(t == f.Type)">@SupportCallTypes.Plural(t)</option> }</select></div>
+        <div><label class="sc-label" for="status">Status</label>
+            <select class="form-select form-select-sm" id="status" name="status"><option value="">All</option>@foreach (var s in SupportCallStatuses.All) { <option value="@s" selected="@(s == f.Status)">@SupportCallStatuses.Short(s)</option> }</select></div>
+        <div><label class="sc-label" for="search">Search</label>
+            <div class="d-flex gap-2">
+                <input type="search" class="form-control form-control-sm" id="search" name="search" value="@f.Search" placeholder="No., ticket, task, text" />
+                <button class="btn btn-sm text-white" style="background:#180a3c;border-radius:8px;" title="Show" aria-label="Show"><i class="bi bi-search"></i></button>
+                @if (Model.HasFilter) { <a asp-action="Index" asp-route-from="@D(f.From)" asp-route-to="@D(f.To)" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Clear filters" aria-label="Clear filters"><i class="bi bi-x-lg"></i></a> }
+            </div></div>
+    </div>
+</div></form>
+
+<div class="row g-3 mb-3">
+    <div class="col-6 col-lg-3"><div class="sc-stat"><div class="sc-stat-lbl">Visits</div><div class="sc-stat-num">@visits.Count</div><div class="sc-stat-sub">@SupportText.Hours(visits.Sum(c => c.Minutes)) · @SupportText.Money(visits.Sum(c => c.PayAmount))</div></div></div>
+    <div class="col-6 col-lg-3"><div class="sc-stat"><div class="sc-stat-lbl">Phone calls</div><div class="sc-stat-num">@calls.Count</div><div class="sc-stat-sub">@SupportText.Hours(calls.Sum(c => c.Minutes)) · @SupportText.Money(calls.Sum(c => c.PayAmount))</div></div></div>
+    <div class="col-6 col-lg-3"><div class="sc-stat"><div class="sc-stat-lbl">Travel</div><div class="sc-stat-num">@SupportText.Money(counted.Sum(c => c.TravelAmount))</div><div class="sc-stat-sub">@SupportText.Money(approved.Sum(c => c.TravelAmount)) approved</div></div></div>
+    <div class="col-6 col-lg-3"><div class="sc-stat"><div class="sc-stat-lbl">Approved total</div><div class="sc-stat-num" style="color:#166534;">@SupportText.Money(approved.Sum(c => c.Total))</div><div class="sc-stat-sub">@SupportText.Money(waiting.Sum(c => c.Total)) waiting for approval</div></div></div>
+</div>
+
+@if (Model.IsAdmin && counted.Any())
+{
+    <div class="card mb-3"><div class="card-header py-2">Payable by person, @f.From.ToString("dd MMM yyyy") to @f.To.ToString("dd MMM yyyy")</div><div class="card-body p-0"><div class="table-responsive">
+        <table class="table tbl-clean mb-0">
+            <thead><tr><th class="ps-3">Person</th><th class="@wide text-end">Visits</th><th class="@wide text-end">Visit pay</th><th class="@wide text-end">Calls</th><th class="@wide text-end">Call pay</th><th class="@wide text-end">Travel</th><th class="text-end">Waiting</th><th class="text-end pe-3">Approved total</th></tr></thead>
+            <tbody>
+                @foreach (var g in counted.GroupBy(c => (c.UserId, c.UserName)).OrderBy(g => g.Key.UserName))
+                {
+                    <tr>
+                        <td class="ps-3 fw-semibold"><a asp-action="Index" asp-route-userId="@g.Key.UserId" asp-route-from="@D(f.From)" asp-route-to="@D(f.To)" class="text-decoration-none">@g.Key.UserName</a></td>
+                        <td class="@wide text-end">@g.Count(c => c.IsVisit) <span class="sc-sub">(@SupportText.Hours(g.Where(c => c.IsVisit).Sum(c => c.Minutes)))</span></td>
+                        <td class="@wide text-end">@SupportText.Money(g.Where(c => c.IsVisit).Sum(c => c.PayAmount))</td>
+                        <td class="@wide text-end">@g.Count(c => !c.IsVisit)</td>
+                        <td class="@wide text-end">@SupportText.Money(g.Where(c => !c.IsVisit).Sum(c => c.PayAmount))</td>
+                        <td class="@wide text-end">@SupportText.Money(g.Sum(c => c.TravelAmount))</td>
+                        <td class="text-end text-muted">@SupportText.Money(g.Where(c => c.IsWaiting).Sum(c => c.Total))</td>
+                        <td class="text-end pe-3 fw-semibold" style="color:#166534;">@SupportText.Money(g.Where(c => c.IsApproved).Sum(c => c.Total))</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div></div></div>
+}
+
+@if (canApprove)
+{
+    <form asp-action="ApproveSelected" method="post" id="approveForm" asp-permission="SupportCall:Approve" class="d-flex align-items-center gap-2 mb-2 flex-wrap"
+          data-swal-confirm="true" data-swal-title="Approve the ticked entries?" data-swal-text="Travel is approved as claimed. Open an entry to reduce its travel or to reject it." data-swal-confirm-button="Yes, approve">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnUrl" value="@backUrl" />
+        <button type="submit" class="btn btn-sm btn-success" style="border-radius:8px;" id="approveBtn" disabled><i class="bi bi-check2-all me-1"></i>Approve selected (<span id="approveCount">0</span>)</button>
+    </form>
+}
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table tbl-clean mb-0">
+        <thead><tr>
+            @if (canApprove) { <th class="ps-3" style="width:36px;"><input type="checkbox" class="form-check-input" id="tickAll" aria-label="Tick all waiting entries" /></th> }
+            <th class="@(canApprove ? "" : "ps-3")">No.</th><th>When</th>@if (Model.IsAdmin) { <th class="@wide">Person</th> }<th class="@wide">Client</th><th class="@wide">Work done</th><th class="text-end">Pay</th><th class="@wide text-end">Travel</th><th class="@wide">Status</th><th class="@wide pe-3"></th>
+        </tr></thead>
+        <tbody>
+            @if (!shown.Any())
+            {
+                <tr><td colspan="10" class="text-center py-5 text-muted"><i class="bi bi-journal-text fs-1 d-block mb-2"></i>No visits or calls from @f.From.ToString("dd MMM yyyy") to @f.To.ToString("dd MMM yyyy")@(Model.HasFilter ? " with these filters" : "")</td></tr>
+            }
+            @foreach (var c in shown)
+            {
+                <tr>
+                    @if (canApprove) { <td class="ps-3">@if (c.IsWaiting) { <input type="checkbox" class="form-check-input sc-tick" name="ids" value="@c.Id" form="approveForm" aria-label="Select @c.CallNo" /> }</td> }
+                    <td class="@(canApprove ? "" : "ps-3")"><a asp-action="Details" asp-route-id="@c.Id" class="fw-semibold text-decoration-none text-nowrap">@c.CallNo</a><div class="mt-1"><span class="sc-type sc-type-@c.CallType"><i class="bi @(c.IsVisit ? "bi-geo-alt" : "bi-telephone")"></i>@(c.IsVisit ? "Visit" : "Call")</span></div></td>
+                    <td class="sc-when">
+                        <div class="@narrow fw-semibold">@c.ClientName</div>@if (Model.IsAdmin) { <div class="@narrow sc-sub">@c.UserName</div> }
+                        <div class="text-nowrap">@c.StartAt.ToString("dd MMM yyyy")</div><div class="sc-sub">@c.When</div><div class="sc-sub">@SupportText.Hours(c.Minutes)</div>
+                        <span class="@narrow badge rounded-pill @SupportCallStatuses.Badge(c.Status)">@SupportCallStatuses.Short(c.Status)</span>
+                        @if (c.IsRejected) { <div class="@narrow sc-sub">@Short(c.DecisionRemarks ?? "")</div> }
+                    </td>
+                    @if (Model.IsAdmin) { <td class="@wide">@c.UserName</td> }
+                    <td class="@wide"><div class="fw-semibold">@c.ClientName</div><div class="sc-sub">@c.ContactName</div></td>
+                    <td class="@wide" style="min-width:200px;">@Short(c.WorkDone)
+                        @if (c.SupportTaskNo != null) { <div class="sc-sub"><i class="bi bi-clipboard-check me-1"></i>@c.SupportTaskNo</div> }
+                        @if (c.TicketNumbers != null) { <div class="sc-sub"><i class="bi bi-ticket-perforated me-1"></i>@c.TicketNumbers</div> }
+                        @if (c.TaskNumbers != null) { <div class="sc-sub"><i class="bi bi-list-check me-1"></i>@c.TaskNumbers</div> }
+                    </td>
+                    <td class="text-end text-nowrap">@if (c.IsRejected) { <span class="text-muted">-</span> } else if (c.PayMissing) { <span class="text-danger" style="font-size:.78rem;">Not set up</span> } else { <span title="@c.PayNote">@SupportText.Money(c.PayAmount)</span> }
+                        @if (c.TravelAmount > 0 && !c.IsRejected) { <div class="@narrow sc-sub">+ @SupportText.Money(c.TravelAmount)<br />travel</div> }</td>
+                    <td class="@wide text-end text-nowrap">
+                        @if (!c.IsVisit || c.TravelClaimed == 0) { <span class="text-muted">-</span> }
+                        else { @SupportText.Money(c.TravelAmount) @if (c.FileCount > 0) { <i class="bi bi-paperclip text-muted" title="@c.FileCount bill(s)"></i> } @if (c.TravelApproved < c.TravelClaimed) { <div class="sc-sub">of @SupportText.Money(c.TravelClaimed)</div> } }
+                    </td>
+                    <td class="@wide"><span class="badge rounded-pill @SupportCallStatuses.Badge(c.Status)">@SupportCallStatuses.Short(c.Status)</span>@if (c.IsRejected) { <div class="sc-sub" style="max-width:150px;">@Short(c.DecisionRemarks ?? "")</div> }</td>
+                    <td class="@wide pe-3 text-nowrap text-end">
+                        @if (!c.IsApproved) { <a asp-action="Edit" asp-route-id="@c.Id" asp-permission="SupportCall:Edit" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Edit" aria-label="Edit @c.CallNo"><i class="bi bi-pencil"></i></a> }
+                        <a asp-action="Details" asp-route-id="@c.Id" class="btn btn-sm btn-outline-primary" style="border-radius:7px;" title="Open" aria-label="Open @c.CallNo"><i class="bi bi-eye"></i></a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div></div></div>
+@if (Model.Calls.Count > shown.Count)
+{
+    <p class="text-muted small mt-2">Showing the latest @shown.Count of @Model.Calls.Count entries. The totals above include all of them. Choose a shorter period to see the rest.</p>
+}
+@section Scripts {
+    <script>
+        (function () {
+            const ticks = [...document.querySelectorAll('.sc-tick')], all = document.getElementById('tickAll'), btn = document.getElementById('approveBtn');
+            if (!ticks.length || !btn) return;
+            const show = () => { const n = ticks.filter(t => t.checked).length; document.getElementById('approveCount').textContent = n; btn.disabled = !n; all.checked = n === ticks.length; all.indeterminate = n > 0 && n < ticks.length; };
+            all.addEventListener('change', () => { ticks.forEach(t => t.checked = all.checked); show(); });
+            ticks.forEach(t => t.addEventListener('change', show));
+            show();
+        })();
+    </script>
+}

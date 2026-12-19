@@ -75,9 +75,15 @@ namespace CentralLicenceApp.Repositories
             var taskCount = await conn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(1) FROM DailyTaskLog WHERE PriorityId = @Id", new { Id = id });
 
-            return taskCount == 0
+            if (taskCount > 0)
+                return (false, $"This priority cannot be deleted because {taskCount} task(s) reference it.");
+
+            var supportTaskCount = await conn.ExecuteScalarAsync<int>(
+                "IF OBJECT_ID('dbo.SupportTask', 'U') IS NULL SELECT 0 ELSE SELECT COUNT(1) FROM dbo.SupportTask WHERE PriorityId = @Id", new { Id = id });
+
+            return supportTaskCount == 0
                 ? (true, null)
-                : (false, $"This priority cannot be deleted because {taskCount} task(s) reference it.");
+                : (false, $"This priority cannot be deleted because {supportTaskCount} support task(s) reference it.");
         }
 
         public async Task<bool> DeleteAsync(int id)

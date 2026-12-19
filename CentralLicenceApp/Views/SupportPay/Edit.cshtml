@@ -1,0 +1,129 @@
+@model CentralLicenceApp.Models.ViewModels.SupportPayViewModel
+@using System.Globalization
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = $"Pay Setup · {Model.User.Name}";
+    // Zero shows as an empty box.
+    string V(decimal? d) => d is null or 0 ? "" : d.Value.ToString("0.##", CultureInfo.InvariantCulture);
+}
+@section HeadExtra { <partial name="~/Views/SupportCall/_SupportStyles.cshtml" /> }
+
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Pay Setup</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@Model.User.Name</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-arrow-left me-1"></i>Back</a>
+</div>
+
+<div class="row g-3">
+    @foreach (var t in Model.Types)
+    {
+        var f = t.Form;
+        var p = t.CallType;
+        var one = t.IsPhone ? "call" : "visit";
+        <div class="col-xl-6">
+            <div class="card h-100"><div class="card-header d-flex align-items-center gap-2"><span class="sc-type sc-type-@p"><i class="bi @(t.IsPhone ? "bi-telephone" : "bi-geo-alt")"></i>@SupportCallTypes.Plural(p)</span>
+                <span class="sc-sub">@(t.Current == null ? "Not set up yet" : $"Now: {t.Current.Summary}")</span></div>
+            <div class="card-body">
+                <form class="pay-form" asp-action="Edit" asp-route-id="@Model.User.Id" method="post" novalidate data-example="@Url.Action("Example")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="UserId" value="@Model.User.Id" /><input type="hidden" name="CallType" value="@p" />
+                    <fieldset class="mb-3">
+                        <legend class="sc-label float-none">Paid</legend>
+                        @foreach (var (value, label) in new[] { (SupportPayBasis.Hourly, "By the hour"), (SupportPayBasis.PerCall, $"Per {one}"), (SupportPayBasis.None, "No pay") })
+                        {
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio" name="PayBasis" id="@(p)_@value" value="@value" checked="@(f.PayBasis == value)" /><label class="form-check-label" for="@(p)_@value">@label</label>
+                            </div>
+                        }
+                    </fieldset>
+
+                    <div data-basis="Hourly">
+                        <div class="row g-2 mb-2">
+                            <div class="col-4"><label class="sc-label" for="@(p)_BaseHours">First hours</label><input type="number" class="form-control" id="@(p)_BaseHours" name="BaseHours" min="0" max="24" step="any" inputmode="decimal" value="@V(f.BaseHours)" placeholder="5" /></div>
+                            <div class="col-4"><label class="sc-label" for="@(p)_BaseAmount">Amount (₹)</label><input type="number" class="form-control" id="@(p)_BaseAmount" name="BaseAmount" min="0" step="any" inputmode="decimal" value="@V(f.BaseAmount)" placeholder="400" /></div>
+                            <div class="col-4"><label class="sc-label" for="@(p)_ExtraHourRate">Extra hour (₹)</label><input type="number" class="form-control" id="@(p)_ExtraHourRate" name="ExtraHourRate" min="0" step="any" inputmode="decimal" value="@V(f.ExtraHourRate)" placeholder="50" /></div>
+                        </div>
+                        <div class="sc-sub mb-3">For a plain hourly rate, leave the first two boxes empty.</div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4"><label class="sc-label" for="@(p)_HoursPer">Count hours for</label>
+                                <select class="form-select" id="@(p)_HoursPer" name="HoursPer">
+                                    <option value="Day" selected="@(f.HoursPer == SupportHoursPer.Day)">The whole day</option><option value="Call" selected="@(f.HoursPer == SupportHoursPer.Call)">Each @one</option>
+                                </select></div>
+                            <div class="col-md-4"><label class="sc-label" for="@(p)_ShortRule">Fewer than first hours</label>
+                                <select class="form-select" id="@(p)_ShortRule" name="ShortRule">
+                                    <option value="Full" selected="@(f.ShortRule == SupportShortRule.Full)">Full amount</option><option value="Share" selected="@(f.ShortRule == SupportShortRule.Share)">In proportion</option>
+                                </select></div>
+                            <div class="col-md-4"><label class="sc-label" for="@(p)_ExtraRule">Part of an extra hour</label>
+                                <select class="form-select" id="@(p)_ExtraRule" name="ExtraRule">
+                                    <option value="Minute" selected="@(f.ExtraRule == SupportExtraRule.Minute)">By the minute</option><option value="Started" selected="@(f.ExtraRule == SupportExtraRule.Started)">As a full hour</option><option value="Completed" selected="@(f.ExtraRule == SupportExtraRule.Completed)">Not paid</option>
+                                </select></div>
+                        </div>
+                    </div>
+                    <div data-basis="PerCall" class="mb-3">
+                        <label class="sc-label" for="@(p)_PerCallAmount">Amount per @one (₹)</label>
+                        <input type="number" class="form-control" style="max-width:200px;" id="@(p)_PerCallAmount" name="PerCallAmount" min="0" step="any" inputmode="decimal" value="@V(f.PerCallAmount)" placeholder="40" />
+                    </div>
+                    @if (!t.IsPhone)
+                    {
+                        <div class="mb-3">
+                            <label class="sc-label" for="@(p)_TravelRatePerKm">Travel by own bike or car, per km (₹) <span class="text-muted fw-normal">(optional)</span></label>
+                            <input type="number" class="form-control" style="max-width:200px;" id="@(p)_TravelRatePerKm" name="TravelRatePerKm" min="0" step="any" inputmode="decimal" value="@V(f.TravelRatePerKm)" />
+                            <div class="sc-sub mt-1">Bus, auto, taxi and other travel is claimed at the actual cost.</div>
+                        </div>
+                    }
+                    <div class="rounded-3 p-3 mb-3" style="background:#f8fafc;font-size:.86rem;" data-role="example" aria-live="polite" hidden></div>
+                    <div class="d-flex align-items-end gap-2 flex-wrap">
+                        <div><label class="sc-label" for="@(p)_EffectiveFrom">Starts from</label><input type="date" class="form-control" id="@(p)_EffectiveFrom" name="EffectiveFrom" value="@f.EffectiveFrom.ToString("yyyy-MM-dd")" /></div>
+                        <button type="submit" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-check2 me-1"></i>Save @(t.IsPhone ? "phone call" : "visit") pay</button>
+                    </div>
+                    @if (t.LastApprovedDay != null) { <div class="sc-sub mt-1">Approved up to @t.LastApprovedDay.Value.ToString("dd MMM yyyy"), so a change starts after that day.</div> }
+                </form>
+
+                @if (t.Terms.Any())
+                {
+                    <hr />
+                    <div class="sc-label">Saved setups</div>
+                    @foreach (var x in t.Terms)
+                    {
+                        <div class="d-flex align-items-start justify-content-between gap-2 py-1" style="font-size:.85rem;">
+                            <div><span class="fw-semibold">From @x.EffectiveFrom.ToString("dd MMM yyyy")</span>@if (x.Id == t.Current?.Id) { <span class="badge badge-ok rounded-pill ms-1">Now</span> }
+                                <div>@x.Summary</div><div class="sc-sub">@x.FinePrint@(x.TravelRatePerKm != null ? (x.FinePrint.Length > 0 ? "; " : "") + $"{SupportText.Money(x.TravelRatePerKm.Value)} per km" : "")</div></div>
+                            @if (t.LastApprovedDay == null || t.LastApprovedDay < x.EffectiveFrom)
+                            {
+                                <form asp-action="DeleteTerm" method="post" data-swal-confirm="true" data-swal-title="Delete this pay setup?" data-swal-text="Entries from this date that are not yet approved are worked out again with the earlier setup." data-swal-confirm-button="Yes, delete">
+                                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@x.Id" /><input type="hidden" name="userId" value="@Model.User.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Delete" aria-label="Delete the setup from @x.EffectiveFrom.ToString("dd MMM yyyy")"><i class="bi bi-trash"></i></button>
+                                </form>
+                            }
+                        </div>
+                    }
+                }
+            </div></div>
+        </div>
+    }
+</div>
+@section Scripts {
+    <script src="~/js/form-post.js" asp-append-version="true"></script>
+    <script>
+        document.querySelectorAll('.pay-form').forEach(form => {
+            const box = form.querySelector('[data-role="example"]'); let timer, request = 0;
+            const basis = () => form.querySelector('input[name="PayBasis"]:checked').value;
+            async function example() {
+                const mine = ++request;
+                form.querySelectorAll('[data-basis]').forEach(e => e.classList.toggle('d-none', e.dataset.basis !== basis()));
+                const q = new URLSearchParams(new FormData(form)); q.delete('__RequestVerificationToken');
+                let d = null;
+                try { const res = await fetch(form.dataset.example + '?' + q, { headers: { 'Accept': 'application/json' } }); if (res.ok && !res.redirected) d = await res.json(); } catch { /* the example is only a help */ }
+                if (mine !== request) return;
+                const lines = d && d.summary ? [d.summary, ...d.lines] : [];
+                box.replaceChildren(...lines.map((x, i) => { const e = document.createElement('div'); e.textContent = x; if (!i) e.className = 'fw-semibold mb-1'; return e; }));
+                box.hidden = !lines.length;
+            }
+            form.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(example, 250); });
+            form.addEventListener('submit', e => { e.preventDefault(); postInBackground(form, new FormData(form), form.querySelector('button[type="submit"]')); });
+            example();
+        });
+    </script>
+}
