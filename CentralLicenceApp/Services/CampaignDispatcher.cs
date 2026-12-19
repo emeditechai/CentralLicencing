@@ -132,8 +132,7 @@ namespace CentralLicenceApp.Services
                                 imageUploadTried = true;
                                 imageUrl = await whatsApp.UploadMediaAsync(imageBytes, imageName!.EndsWith(".png") ? "image/png" : "image/jpeg", ct);
                             }
-                            var unsub = $"{baseUrl}/campaign/unsubscribe?t={WebUtility.UrlEncode(svc.UnsubscribeToken("WhatsApp", r.Mobile!, c.Id))}";
-                            var text = WhatsAppText(company, svc.Personalise(HtmlText.ToWhatsApp(UnsubscribeToken.Replace(c.BodyHtml, "")), r, html: false), unsub);
+                            var text = WhatsAppText(company, svc.Personalise(HtmlText.ToWhatsApp(c.BodyHtml), r, html: false));
                             if (imageBytes != null && imageUrl == null)
                                 throw new InvalidOperationException("The picture could not be uploaded to WhatsApp.");
                             // Picture goes as a WhatsApp image (shown inline) with the message as its caption.
@@ -189,12 +188,12 @@ namespace CentralLicenceApp.Services
             return i >= 0 ? html.Insert(i, footer) : html + footer;
         }
 
-        private static string WhatsAppText(string company, string body, string unsubscribeUrl)
+        private static string WhatsAppText(string company, string body)
         {
             var text = body.Trim();
             if (text.Length > MaxTextLength) text = text[..MaxTextLength].TrimEnd() + "…";
             var name = company.Replace("*", "").Trim();
-            return $"*{name.ToUpperInvariant()}*\n━━━━━━━━━━━━\n\n{text}\n\n━━━━━━━━━━━━\n_To stop these messages, open:_\n{unsubscribeUrl}";
+            return $"*{name.ToUpperInvariant()}*\n━━━━━━━━━━━━\n\n{text}";
         }
     }
 }

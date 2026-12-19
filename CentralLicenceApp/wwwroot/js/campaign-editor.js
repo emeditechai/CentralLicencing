@@ -102,15 +102,14 @@
             if (!opts.editor.isEmpty()) {
                 try {
                     const fd = new FormData();
-                    fd.append('html', opts.editor.html().replace(/\{\{\s*Unsubscribe\s*\}\}/gi, ''));
+                    fd.append('html', opts.editor.html());
                     fd.append('__RequestVerificationToken', opts.token());
                     const res = await fetch(opts.previewUrl, { method: 'POST', body: fd, credentials: 'same-origin' });
                     body = res.ok ? (await res.json()).text : '';
                 } catch { body = ''; }
             }
             if (seq !== waSeq) return;                   // a newer edit is already being previewed
-            const text = '*YOUR COMPANY*\n━━━━━━━━━━━━\n\n' + fill(body || 'Your message…') +
-                '\n\n━━━━━━━━━━━━\n_To stop these messages, open:_\n(link)';
+            const text = '*YOUR COMPANY*\n━━━━━━━━━━━━\n\n' + fill(body || 'Your message…');
             $('pvWaText').innerHTML = waFormat(text);
             const img = opts.image();
             $('pvWaImg').classList.toggle('d-none', !img); if (img) $('pvWaImg').src = img;

@@ -56,6 +56,8 @@ namespace CentralLicenceApp.Helpers
                 return inner + " (" + href + ")";
             }, IS);
 
+            t = Regex.Replace(t, @"\{\{\s*Unsubscribe\s*\}\}", "", RegexOptions.IgnoreCase);   // email-only placeholder
+
             // Lists: number ordered items, bullet the rest.
             t = Regex.Replace(t, @"<ol\b[^>]*>(.*?)</ol\s*>", m =>
             {
