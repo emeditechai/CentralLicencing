@@ -73,12 +73,13 @@ namespace CentralLicenceApp.Repositories
                 new { Code = clientCode });
         }
 
-        public async Task<int> PurgeOldLogsAsync(int daysToKeep)
+        public async Task<int> PurgeOldLogsAsync(int hoursToKeep)
         {
             using var conn = CreateConnection();
+            // CreatedAt is the server's local time (column default GETDATE()), so compare with GETDATE(), not UTC.
             return await conn.ExecuteAsync(
-                "DELETE FROM LicenseValidationHistory WHERE CreatedAt < DATEADD(DAY, -@Days, GETUTCDATE())",
-                new { Days = daysToKeep });
+                "DELETE FROM LicenseValidationHistory WHERE CreatedAt < DATEADD(HOUR, -@Hours, GETDATE())",
+                new { Hours = hoursToKeep });
         }
     }
 }

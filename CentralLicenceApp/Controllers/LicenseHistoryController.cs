@@ -8,6 +8,9 @@ namespace CentralLicenceApp.Controllers
     [Authorize]
     public class LicenseHistoryController : Controller
     {
+        /// <summary>"Keep Last …" buttons on the page.</summary>
+        public static readonly (int Hours, string Label)[] KeepOptions = { (24, "24 Hours"), (48, "2 Days"), (168, "7 Days") };
+
         private readonly ILicenseHistoryRepository _repo;
         private readonly IClientLicenseRepository _licenseRepo;
 
@@ -36,11 +39,13 @@ namespace CentralLicenceApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> PurgeOldLogs()
+        public async Task<IActionResult> PurgeOldLogs(int hoursToKeep)
         {
-            const int daysToKeep = 7;
-            int deleted = await _repo.PurgeOldLogsAsync(daysToKeep);
-            TempData["PurgeSuccess"] = $"{deleted} record(s) older than {daysToKeep} days were removed.";
+            // Only the periods offered on the page; anything else (or nothing) must never delete.
+            var option = KeepOptions.FirstOrDefault(o => o.Hours == hoursToKeep);
+            if (option.Label == null) return BadRequest();
+            int deleted = await _repo.PurgeOldLogsAsync(option.Hours);
+            TempData["PurgeSuccess"] = $"{deleted} record(s) older than {option.Label.ToLowerInvariant()} were removed.";
             return RedirectToAction(nameof(Index));
         }
     }
