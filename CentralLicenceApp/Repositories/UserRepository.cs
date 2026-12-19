@@ -19,6 +19,27 @@ namespace CentralLicenceApp.Repositories
             _connectionString = connectionString;
         }
 
+        public async Task EnsureSchemaAsync()
+        {
+            using var conn = CreateConnection();
+            foreach (var script in new[] { "109_AddIsContractSupportExecutiveToUserMaster.sql", "110_AddOfferLetterToUserMaster.sql" })
+            {
+                var path = Helpers.SqlScriptPath.Resolve(script);
+                if (!System.IO.File.Exists(path)) continue;
+                var sql = (await System.IO.File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+                foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            }
+        }
+
+        public async Task<string?> GetOfferLetterUserAsync(int offerLetterId, int? excludeUserId = null)
+        {
+            using var conn = CreateConnection();
+            return await conn.QueryFirstOrDefaultAsync<string?>(
+                "SELECT COALESCE(NULLIF(FullName, ''), Username) FROM UserMaster WHERE OfferLetterId = @offerLetterId AND (@excludeUserId IS NULL OR Id <> @excludeUserId)",
+                new { offerLetterId, excludeUserId });
+        }
+
         private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
 
         public async Task<IEnumerable<UserMaster>> GetAllAsync()
@@ -111,7 +132,7 @@ namespace CentralLicenceApp.Repositories
             parameters.Add("Offset", (page - 1) * pageSize);
             parameters.Add("PageSize", pageSize);
 
-            var totalCount = await conn.ExecuteScalarAsync<int>(countSql);
+            var totalCount = await conn.ExecuteScalarAsync<int>(countSql, parameters);
             var items = (await conn.QueryAsync<UserMaster>(dataSql, parameters)).ToList();
             await PopulateRolesAsync(conn, items);
             return (items, totalCount);
@@ -206,10 +227,10 @@ namespace CentralLicenceApp.Repositories
             var sql = @"
                 INSERT INTO UserMaster
                     (Username, Email, PasswordHash, FullName, PhoneNumber, DateOfBirth, DateOfJoining, RoleId,
-                     LocationId, ClientId, DepartmentId, DesignationId, EmployeeTypeId, IsEmployee, EmployeeCode, IsCoreMember, IsSalesAgent, ManagerId, ProfileImagePath, DigitalSignaturePath, IsActive, CreatedAt)
+                     LocationId, ClientId, DepartmentId, DesignationId, EmployeeTypeId, IsEmployee, EmployeeCode, IsCoreMember, IsSalesAgent, IsContractSupportExecutive, OfferLetterId, ManagerId, ProfileImagePath, DigitalSignaturePath, IsActive, CreatedAt)
                 VALUES
                     (@Username, @Email, @PasswordHash, @FullName, @PhoneNumber, @DateOfBirth, @DateOfJoining, @RoleId,
-                     @LocationId, @ClientId, @DepartmentId, @DesignationId, @EmployeeTypeId, @IsEmployee, @EmployeeCode, @IsCoreMember, @IsSalesAgent, @ManagerId, @ProfileImagePath, @DigitalSignaturePath, @IsActive, @CreatedAt);
+                     @LocationId, @ClientId, @DepartmentId, @DesignationId, @EmployeeTypeId, @IsEmployee, @EmployeeCode, @IsCoreMember, @IsSalesAgent, @IsContractSupportExecutive, @OfferLetterId, @ManagerId, @ProfileImagePath, @DigitalSignaturePath, @IsActive, @CreatedAt);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
             user.CreatedAt = DateTime.Now;
             conn.Open();
@@ -242,6 +263,8 @@ namespace CentralLicenceApp.Repositories
                     EmployeeCode = @EmployeeCode,
                     IsCoreMember = @IsCoreMember,
                     IsSalesAgent = @IsSalesAgent,
+                    IsContractSupportExecutive = @IsContractSupportExecutive,
+                    OfferLetterId = @OfferLetterId,
                     ManagerId    = @ManagerId,
                     ProfileImagePath = @ProfileImagePath,
                     DigitalSignaturePath = @DigitalSignaturePath,

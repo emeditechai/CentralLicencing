@@ -1,0 +1,16 @@
+@model CentralLicenceApp.Models.ViewModels.UserFormViewModel
+@* Optional auto-suggest link to an offer / appointment letter (Create and Edit user). Behaviour: wwwroot/js/offer-letter-picker.js *@
+<div class="row g-3 mb-3">
+    <div class="col-sm-6">
+        <label class="uf-label" for="offerLetterSearch">Offer Letter <span class="text-muted fw-normal">(optional)</span></label>
+        <div class="position-relative" id="offerLetterPicker" data-url="@Url.Action("OfferLetterOptions", "User", new { userId = Model.Id > 0 ? Model.Id : (int?)null })">
+            <input type="hidden" asp-for="OfferLetterId" />
+            <input type="text" id="offerLetterSearch" class="form-control uf-input pe-5" value="@Model.OfferLetterText" placeholder="Type a name, letter no., email or mobile"
+                   autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="offerLetterList" />
+            <button type="button" class="btn btn-sm position-absolute top-50 end-0 translate-middle-y me-1 text-muted" id="offerLetterClear" aria-label="Remove offer letter" title="Remove"><i class="bi bi-x-lg"></i></button>
+            <div id="offerLetterList" role="listbox" aria-label="Offer letters" class="dropdown-menu w-100 p-1" style="max-height:280px;overflow-y:auto;"></div>
+        </div>
+        <div class="uf-hint">Offer and appointment letters not yet linked to another user.</div>
+        <span asp-validation-for="OfferLetterId" class="uf-err"></span>
+    </div>
+</div>

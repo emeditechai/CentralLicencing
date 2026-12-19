@@ -28,11 +28,12 @@ namespace CentralLicenceApp.Controllers
         private readonly IEmployeeDesignationRepository _designationRepo;
         private readonly IEmployeeTypeRepository _employeeTypeRepo;
         private readonly IPartyMasterRepository _partyMasterRepo;
+        private readonly IOfferLetterRepository _offerLetters;
         private readonly IEmailService _emailService;
         private readonly IWebHostEnvironment _environment;
         private readonly ILogger<UserController> _logger;
 
-        public UserController(IUserRepository userRepo, IRoleRepository roleRepo, ILocationRepository locationRepo, IEmployeeDepartmentRepository departmentRepo, IEmployeeDesignationRepository designationRepo, IEmployeeTypeRepository employeeTypeRepo, IPartyMasterRepository partyMasterRepo, IEmailService emailService, IWebHostEnvironment environment, ILogger<UserController> logger)
+        public UserController(IUserRepository userRepo, IRoleRepository roleRepo, ILocationRepository locationRepo, IEmployeeDepartmentRepository departmentRepo, IEmployeeDesignationRepository designationRepo, IEmployeeTypeRepository employeeTypeRepo, IPartyMasterRepository partyMasterRepo, IOfferLetterRepository offerLetters, IEmailService emailService, IWebHostEnvironment environment, ILogger<UserController> logger)
         {
             _userRepo = userRepo;
             _roleRepo = roleRepo;
@@ -41,6 +42,7 @@ namespace CentralLicenceApp.Controllers
             _designationRepo = designationRepo;
             _employeeTypeRepo = employeeTypeRepo;
             _partyMasterRepo = partyMasterRepo;
+            _offerLetters = offerLetters;
             _emailService = emailService;
             _environment = environment;
             _logger = logger;
@@ -85,6 +87,7 @@ namespace CentralLicenceApp.Controllers
             var user = await _userRepo.GetByIdAsync(id);
             if (user == null) return NotFound();
 
+            if (user.OfferLetterId.HasValue) ViewBag.OfferLetter = await _offerLetters.GetLetterAsync(user.OfferLetterId.Value);
             return View(user);
         }
 
@@ -140,6 +143,8 @@ namespace CentralLicenceApp.Controllers
                     ModelState.AddModelError("EmployeeTypeId", "Employee Type is required when Is Employee is checked.");
             }
 
+            await CheckOfferLetterAsync(vm, null);
+
             if (!ModelState.IsValid) return View(vm);
 
             var user = new UserMaster
@@ -161,6 +166,8 @@ namespace CentralLicenceApp.Controllers
                 EmployeeCode  = vm.IsEmployee ? vm.EmployeeCode?.Trim() : null,
                 IsCoreMember  = vm.IsEmployee && vm.IsCoreMember,
                 IsSalesAgent  = vm.IsSalesAgent,
+                IsContractSupportExecutive = vm.IsContractSupportExecutive,
+                OfferLetterId = vm.OfferLetterId,
                 ManagerId     = vm.IsEmployee ? vm.ManagerId : null,
                 ProfileImagePath = await SaveProfileImageAsync(vm.ProfileImage),
                 DigitalSignaturePath = await SaveSignatureImageAsync(vm.SignatureImage),
@@ -203,6 +210,9 @@ namespace CentralLicenceApp.Controllers
                 EmployeeCode = user.EmployeeCode,
                 IsCoreMember = user.IsCoreMember,
                 IsSalesAgent = user.IsSalesAgent,
+                IsContractSupportExecutive = user.IsContractSupportExecutive,
+                OfferLetterId = user.OfferLetterId,
+                OfferLetterText = await OfferLetterTextAsync(user.OfferLetterId),
                 ManagerId    = user.ManagerId,
                 ExistingProfileImagePath = user.ProfileImagePath,
                 ExistingSignaturePath = user.DigitalSignaturePath,
@@ -269,6 +279,8 @@ namespace CentralLicenceApp.Controllers
             }
 
             if (id != vm.Id) return BadRequest();
+            await CheckOfferLetterAsync(vm, id);
+
             if (!ModelState.IsValid) return View(vm);
 
             var existing = await _userRepo.GetByIdAsync(id);
@@ -290,6 +302,8 @@ namespace CentralLicenceApp.Controllers
             existing.EmployeeCode = vm.IsEmployee ? vm.EmployeeCode?.Trim() : null;
             existing.IsCoreMember = vm.IsEmployee && vm.IsCoreMember;
             existing.IsSalesAgent = vm.IsSalesAgent;
+            existing.IsContractSupportExecutive = vm.IsContractSupportExecutive;
+            existing.OfferLetterId = vm.OfferLetterId;
             existing.ManagerId    = vm.IsEmployee ? vm.ManagerId : null;
             if (vm.ProfileImage != null)
                 existing.ProfileImagePath = await SaveProfileImageAsync(vm.ProfileImage, existing.ProfileImagePath);
@@ -363,6 +377,36 @@ namespace CentralLicenceApp.Controllers
             if (string.IsNullOrWhiteSpace(code)) return Json(true);
             var isUnique = await _userRepo.CheckEmployeeCodeUniqueAsync(code, excludeId);
             return Json(isUnique);
+        }
+
+        /// <summary>Suggestions for the optional Offer Letter box on the user form.</summary>
+        [HttpGet]
+        public async Task<IActionResult> OfferLetterOptions(string? q, int? userId)
+        {
+            var letters = await _offerLetters.SuggestForUserAsync(q, userId);
+            return Json(letters.Select(l => new
+            {
+                id = l.Id,
+                text = OfferLetterText(l),
+                detail = string.Join(" · ", new[] { l.TypeLabel, l.Position, l.CandidateEmail, l.CandidateMobile }.Where(x => !string.IsNullOrWhiteSpace(x)))
+            }));
+        }
+
+        private static string OfferLetterText(OfferLetter l) => $"{l.LetterNo} – {l.CandidateName}";
+
+        private async Task<string?> OfferLetterTextAsync(int? id) =>
+            id.HasValue && await _offerLetters.GetLetterAsync(id.Value) is { } l ? OfferLetterText(l) : null;
+
+        /// <summary>The letter must exist and belong to no other user. Also refills the box when the form is shown again.</summary>
+        private async Task CheckOfferLetterAsync(UserFormViewModel vm, int? userId)
+        {
+            ModelState.Remove(nameof(UserFormViewModel.OfferLetterText));
+            vm.OfferLetterText = await OfferLetterTextAsync(vm.OfferLetterId);
+            if (!vm.OfferLetterId.HasValue) return;
+            if (vm.OfferLetterText == null)
+                ModelState.AddModelError(nameof(UserFormViewModel.OfferLetterId), "This letter no longer exists. Choose another one or leave it empty.");
+            else if (await _userRepo.GetOfferLetterUserAsync(vm.OfferLetterId.Value, userId) is { } other)
+                ModelState.AddModelError(nameof(UserFormViewModel.OfferLetterId), $"This letter is already linked to {other}.");
         }
 
         private async Task<string?> SaveProfileImageAsync(Microsoft.AspNetCore.Http.IFormFile? file, string? existingPath = null)

@@ -56,6 +56,11 @@
                     {
                         <span class="badge rounded-pill px-2 py-1" style="background:#fef3c7;color:#92400e;">Sales Agent</span>
                     }
+
+                    @if (Model.IsContractSupportExecutive)
+                    {
+                        <span class="badge rounded-pill px-2 py-1" style="background:#e0f2fe;color:#075985;">Contract Support Executive</span>
+                    }
                 </div>
             </div>
         </div>
@@ -135,6 +140,17 @@
                     <div class="user-detail-item">
                         <span class="user-detail-label">Manager</span>
                         <span class="user-detail-value">@(Model.ManagerName ?? "—")</span>
+                    </div>
+                    <div class="user-detail-item">
+                        <span class="user-detail-label">Offer Letter</span>
+                        <span class="user-detail-value">
+                            @if (ViewBag.OfferLetter is CentralLicenceApp.Models.OfferLetter letter)
+                            {
+                                <span>@letter.LetterNo – @letter.CandidateName (@letter.TypeLabel)</span>
+                                <a asp-controller="OfferLetter" asp-action="Links" asp-route-id="@letter.Id" asp-permission="OfferLetter:View" class="ms-1">Open</a>
+                            }
+                            else { <span>—</span> }
+                        </span>
                     </div>
                 </div>
             </div>

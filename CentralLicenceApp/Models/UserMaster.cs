@@ -28,10 +28,13 @@ namespace CentralLicenceApp.Models
         public string? EmployeeCode { get; set; }
         public bool IsCoreMember { get; set; }
         public bool IsSalesAgent { get; set; }
+        public bool IsContractSupportExecutive { get; set; }
         public int? ManagerId { get; set; }
         public string? ManagerName { get; set; }
         public string? ProfileImagePath { get; set; }
         public string? DigitalSignaturePath { get; set; }
+        /// <summary>Optional link to the person's offer or appointment letter.</summary>
+        public int? OfferLetterId { get; set; }
         public int? ClientId { get; set; }
         public string? ClientName { get; set; }
         public DateTime? DateOfBirth { get; set; }

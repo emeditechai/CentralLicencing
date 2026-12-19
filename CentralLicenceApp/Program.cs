@@ -370,6 +370,17 @@ using (var scope = app.Services.CreateScope())
         logger.LogWarning(ex, "Offer Letter seeding encountered an error (non-blocking).");
     }
 
+    // User Master › Is Contract Support Executive, linked offer letter (needs the letter tables above)
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IUserRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "User Master column update encountered an error (non-blocking).");
+    }
+
     // Ensure Client Enquiry tables + CRM › Client Enquiry menu exist
     try
     {

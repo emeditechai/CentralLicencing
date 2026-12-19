@@ -16,6 +16,8 @@ namespace CentralLicenceApp.Repositories
 
         Task<List<OfferLetter>> GetLettersAsync(string? search, string? type);
         Task<OfferLetter?> GetLetterAsync(int id);
+        /// <summary>Up to 20 letters matching the text that are not linked to another user (User Master auto-suggest).</summary>
+        Task<List<OfferLetter>> SuggestForUserAsync(string? search, int? userId);
         Task<int> CreateLetterAsync(OfferLetter letter);
         /// <summary>The accepted offer already has an appointment letter: returns null.</summary>
         Task<int?> TryCreateFromOfferAsync(OfferLetter letter);
@@ -106,6 +108,19 @@ namespace CentralLicenceApp.Repositories
         {
             using var conn = Conn();
             return await conn.QuerySingleOrDefaultAsync<OfferLetter>(LetterSelect + " WHERE l.Id = @id", new { id });
+        }
+
+        public async Task<List<OfferLetter>> SuggestForUserAsync(string? search, int? userId)
+        {
+            using var conn = Conn();
+            search = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+            return (await conn.QueryAsync<OfferLetter>($@"
+                SELECT TOP 20 x.* FROM ({LetterSelect}) x
+                WHERE NOT EXISTS (SELECT 1 FROM UserMaster um WHERE um.OfferLetterId = x.Id AND (@userId IS NULL OR um.Id <> @userId))
+                  AND (@search IS NULL OR CHARINDEX(@search, x.CandidateName) > 0 OR CHARINDEX(@search, x.Position) > 0
+                       OR CHARINDEX(@search, x.CandidateEmail) > 0 OR CHARINDEX(@search, x.CandidateMobile) > 0
+                       OR CHARINDEX(@search, CASE x.LetterType WHEN N'Appointment' THEN 'AL-' ELSE 'OL-' END + CONVERT(varchar(4), YEAR(x.CreatedAt)) + '-' + FORMAT(x.Id, '0000')) > 0)
+                ORDER BY x.Id DESC", new { search, userId })).ToList();
         }
 
         public async Task<int> CreateLetterAsync(OfferLetter letter)

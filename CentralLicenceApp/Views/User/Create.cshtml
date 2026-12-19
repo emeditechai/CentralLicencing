@@ -168,7 +168,14 @@
                 <span class="uf-toggle-pill"></span>
                 <span class="uf-toggle-lbl">Is Sales Agent</span>
             </label>
+            <label class="uf-toggle-item">
+                <input asp-for="IsContractSupportExecutive" type="checkbox" class="uf-toggle-chk" />
+                <span class="uf-toggle-pill"></span>
+                <span class="uf-toggle-lbl">Is Contract Support Executive</span>
+            </label>
         </div>
+
+        <partial name="_OfferLetterPicker" model="Model" />
 
         <!-- Employee fields (shown when IS EMPLOYEE) -->
         <div id="empSection" style="display:none;">
@@ -420,6 +427,7 @@
 
 @section Scripts {
 <partial name="_ValidationScriptsPartial" />
+<script src="~/js/offer-letter-picker.js" asp-append-version="true"></script>
 <script>
     var roleDropdownText = document.getElementById('roleDropdownText');
     var roleSelectionSummary = document.getElementById('roleSelectionSummary');

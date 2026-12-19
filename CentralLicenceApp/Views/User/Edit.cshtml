@@ -174,12 +174,19 @@
                 <span class="uf-toggle-pill"></span>
                 <span class="uf-toggle-lbl">Is Sales Agent</span>
             </label>
+            <label class="uf-toggle-item">
+                <input asp-for="IsContractSupportExecutive" type="checkbox" class="uf-toggle-chk" />
+                <span class="uf-toggle-pill"></span>
+                <span class="uf-toggle-lbl">Is Contract Support Executive</span>
+            </label>
         </div>
 
         @if (Model.DisableActiveToggle)
         {
             <div class="uf-hint mb-3">You cannot deactivate your own account.</div>
         }
+
+        <partial name="_OfferLetterPicker" model="Model" />
 
         <div id="empSection" style="display:none;">
             <div class="row g-3">
@@ -440,6 +447,7 @@
 
 @section Scripts {
 <partial name="_ValidationScriptsPartial" />
+<script src="~/js/offer-letter-picker.js" asp-append-version="true"></script>
 <script>
     var currentUserId = @Model.Id;
     var roleDropdownText = document.getElementById('roleDropdownText');

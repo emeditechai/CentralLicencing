@@ -81,8 +81,16 @@ namespace CentralLicenceApp.Models.ViewModels
         [Display(Name = "Is Sales Agent")]
         public bool IsSalesAgent { get; set; }
 
+        [Display(Name = "Is Contract Support Executive")]
+        public bool IsContractSupportExecutive { get; set; }
+
         [Display(Name = "Manager")]
         public int? ManagerId { get; set; }
+
+        [Display(Name = "Offer Letter")]
+        public int? OfferLetterId { get; set; }
+        /// <summary>What the Offer Letter box shows for the linked letter.</summary>
+        public string? OfferLetterText { get; set; }
 
         [Display(Name = "Profile Picture")]
         public IFormFile? ProfileImage { get; set; }
