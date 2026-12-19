@@ -119,7 +119,15 @@ namespace CentralLicenceApp.Controllers
                 if (built.Preview.WillReceive == 0)
                     ModelState.AddModelError("", "Nobody can receive this campaign on the chosen channel (no valid email / WhatsApp number, or everyone opted out).");
             }
-            if (!ModelState.IsValid) { await LoadFormAsync(vm); return View(vm); }
+            // The form posts in the background: errors go back as data, so the page (and the chosen picture) stays as it is.
+            // Reloading the page would empty the picture box and the next attempt would go out without it.
+            var inBackground = Request.Headers["X-Requested-With"] == "fetch";
+            if (!ModelState.IsValid)
+            {
+                if (inBackground) return UnprocessableEntity(new { errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct() });
+                await LoadFormAsync(vm);
+                return View(vm);
+            }
 
             // Own copy of the picture (deleting/replacing a template never affects a sent campaign).
             string? imagePath = null;
@@ -152,6 +160,7 @@ namespace CentralLicenceApp.Controllers
             TempData["Success"] = campaign.Status == CampaignStatuses.Scheduled
                 ? $"Campaign <strong>{System.Net.WebUtility.HtmlEncode(campaign.Name)}</strong> scheduled for {campaign.ScheduledAt:dd MMM yyyy, hh:mm tt} — {willGet} recipient(s)."
                 : $"Campaign <strong>{System.Net.WebUtility.HtmlEncode(campaign.Name)}</strong> is being sent to {willGet} recipient(s). This page updates as it goes.";
+            if (inBackground) return Json(new { url = Url.Action(nameof(Details), new { id }) });
             return RedirectToAction(nameof(Details), new { id });
         }
 

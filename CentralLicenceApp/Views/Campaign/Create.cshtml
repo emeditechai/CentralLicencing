@@ -297,13 +297,14 @@
         });
         // Saved (imported) contacts: switch audience + "Choose people" in one click.
         $('useSavedBtn').addEventListener('click', async () => {
+            // Mode first: while the list loads, the form must not still say "Everyone".
+            $('modeHidden').value = 'Selected';
+            document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x.dataset.mode === 'Selected'));
+            $('pickBox').classList.remove('d-none');
             if ($('audienceHidden').value !== 'ImportedContacts') {
                 $('audienceHidden').value = 'ImportedContacts'; setChecked('audience', 'ImportedContacts');
                 selected = []; await loadPicks();
             }
-            $('modeHidden').value = 'Selected';
-            document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x.dataset.mode === 'Selected'));
-            $('pickBox').classList.remove('d-none');
             $('pickSearch').focus();
             refreshCount();
         });
@@ -389,32 +390,57 @@
         $('sendNow').addEventListener('change', syncSend); $('sendLater').addEventListener('change', syncSend);
         $('SaveAsTemplate').addEventListener('change', e => $('newTplRow').classList.toggle('d-none', !e.target.checked));
 
-        let confirmed = false;
+        let sending = false;
+        const escText = t => { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+        const showProblems = list => showAppAlert('warning', 'Please check',
+            '<ul class="text-start mb-0">' + list.map(x => '<li>' + escText(x) + '</li>').join('') + '</ul>');
+
         $('cmpForm').addEventListener('submit', async e => {
-            if (confirmed) return;                       // second pass after the dialog: let it post
             e.preventDefault();
+            if (sending) return;
             editor.commit($('bodyHidden'));
+            const picture = $('ImageFile').files[0], tplPicture = tplImageUrl && !$('RemoveImage').checked;
+            const later = $('sendLater').checked, choosing = $('modeHidden').value === 'Selected';
+
+            const problems = [];
+            if (!$('Name').value.trim()) problems.push('Enter a campaign name.');
+            if (choosing && !selected.length) problems.push('Tick at least one person under Recipients, or choose Everyone.');
+            if (editor.isEmpty() && !picture && !tplPicture) problems.push('Write a message or add a picture.');
+            if (later && !$('ScheduledAt').value) problems.push('Choose the date and time to send.');
+            if ($('SaveAsTemplate').checked && !document.querySelector('[name="NewTemplateName"]').value.trim()) problems.push('Enter a name for the new template.');
+            if (problems.length) { showProblems(problems); return; }
+
             const hid = $('selectedHidden'); hid.innerHTML = '';
-            if ($('modeHidden').value === 'Selected') selected.forEach(id => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'SelectedIds'; i.value = id; hid.appendChild(i); });
+            if (choosing) selected.forEach(id => { const i = document.createElement('input'); i.type = 'hidden'; i.name = 'SelectedIds'; i.value = id; hid.appendChild(i); });
 
-            const later = $('sendLater').checked;
-            if (later && !$('ScheduledAt').value) { showAppAlert('warning', 'Choose a time', 'Choose the date and time to send.'); return; }
+            sending = true; $('submitBtn').disabled = true;
+            let leaving = false;
+            try {
+                const countText = ($('countBox').querySelector('.big')?.textContent || '').trim();
+                const who = countText ? `<strong>${countText}</strong> recipient(s)` : 'the selected recipients';
+                const ch = { Email: 'email', WhatsApp: 'WhatsApp', Both: 'email and WhatsApp' }[$('channelHidden').value];
+                const when = later ? new Date($('ScheduledAt').value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null;
+                const pictureText = picture ? 'Picture: <strong>' + escText(picture.name) + '</strong>' : tplPicture ? "Picture: <strong>the template's picture</strong>" : 'No picture attached.';
+                const ok = await showAppConfirm({
+                    icon: 'question',
+                    title: later ? 'Schedule this campaign?' : 'Send this campaign now?',
+                    html: (later ? `It will be sent by ${ch} to ${who} on <strong>${when}</strong>. You can cancel it until then.`
+                                 : `It will be sent by ${ch} to ${who} straight away.`) + '<br />' + pictureText,
+                    confirmText: later ? 'Yes, schedule' : 'Yes, send now'
+                });
+                if (!ok) return;
 
-            const countText = ($('countBox').querySelector('.big')?.textContent || '').trim();
-            const who = countText ? `<strong>${countText}</strong> recipient(s)` : 'the selected recipients';
-            const ch = { Email: 'email', WhatsApp: 'WhatsApp', Both: 'email and WhatsApp' }[$('channelHidden').value];
-            const when = later ? new Date($('ScheduledAt').value).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : null;
-            const ok = await showAppConfirm({
-                icon: 'question',
-                title: later ? 'Schedule this campaign?' : 'Send this campaign now?',
-                html: later ? `It will be sent by ${ch} to ${who} on <strong>${when}</strong>. You can cancel it until then.`
-                            : `It will be sent by ${ch} to ${who} straight away.`,
-                confirmText: later ? 'Yes, schedule' : 'Yes, send now'
-            });
-            if (!ok) return;
-            confirmed = true;
-            $('submitBtn').disabled = true;
-            $('cmpForm').requestSubmit ? $('cmpForm').requestSubmit() : $('cmpForm').submit();
+                // Posted in the background so that an error never reloads the page and empties the picture box.
+                const res = await fetch($('cmpForm').action, { method: 'POST', body: new FormData($('cmpForm')), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+                const data = !res.redirected && (res.headers.get('content-type') || '').includes('json') ? await res.json() : null;
+                if (res.ok && data?.url) { leaving = true; location.href = data.url; return; }
+                if (data?.errors) { showProblems(data.errors); return; }
+                showAppAlert('error', 'Campaign not created', res.redirected ? 'Your sign-in may have expired. Sign in again in another tab, then try again here.' : 'Something went wrong. Please try again.');
+            } catch {
+                showAppAlert('error', 'No answer from the server', 'Check the Campaign list before trying again, in case it was already created.');
+            } finally {
+                if (!leaving) { sending = false; $('submitBtn').disabled = false; }
+            }
         });
 
         // ── Import contacts from Excel ──
@@ -448,11 +474,11 @@
                     html += '<div class="alert alert-success py-2 small mt-2 mb-0"><i class="bi bi-check2-circle me-1"></i>' + d.importedIds.length +
                         ' contact(s) saved and selected below under <strong>Imported contacts › Choose people</strong>. Untick anyone you don\'t want to send to.</div>';
                     // Switch the recipients to the imported people.
+                    selected = d.importedIds.slice();
                     $('audienceHidden').value = 'ImportedContacts'; setChecked('audience', 'ImportedContacts');
                     $('modeHidden').value = 'Selected';
                     document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('active', x.dataset.mode === 'Selected'));
                     $('pickBox').classList.remove('d-none');
-                    selected = d.importedIds.slice();
                     await loadPicks();
                     refreshCount();
                 }
