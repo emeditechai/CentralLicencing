@@ -62,6 +62,9 @@ builder.Services.AddScoped<IClientScopeOfWorkRepository>(_ => new ClientScopeOfW
 // Scope of Work → client portal (secure link, OTP, e-signature)
 builder.Services.AddScoped<IScopeOfWorkShareRepository>(_ => new ScopeOfWorkShareRepository(connStr));
 builder.Services.AddScoped<IScopeOfWorkShareService, ScopeOfWorkShareService>();
+// Business Unit › Offer & Appointment Letters (templates, issue, OTP + e-signature by the candidate)
+builder.Services.AddScoped<IOfferLetterRepository>(_ => new OfferLetterRepository(connStr));
+builder.Services.AddScoped<IOfferLetterShareService, OfferLetterShareService>();
 builder.Services.AddScoped<IProductMasterRepository>(_ => new ProductMasterRepository(connStr));
 builder.Services.AddScoped<IProductRateRepository>(_ => new ProductRateRepository(connStr));
 builder.Services.AddScoped<IProductRateDiscountRepository>(_ => new ProductRateDiscountRepository(connStr));
@@ -354,6 +357,17 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
         logger.LogWarning(ex, "Client Scope of Work seeding encountered an error (non-blocking).");
+    }
+
+    // Business Unit › Offer & Appointment Letters tables + menu
+    try
+    {
+        await scope.ServiceProvider.GetRequiredService<IOfferLetterRepository>().EnsureSchemaAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "Offer Letter seeding encountered an error (non-blocking).");
     }
 
     // Ensure Client Enquiry tables + CRM › Client Enquiry menu exist

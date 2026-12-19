@@ -1,0 +1,42 @@
+@model List<CentralLicenceApp.Models.OfferLetterTemplate>
+@using CentralLicenceApp.Models
+@{ ViewData["Title"] = "Letter templates"; }
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div class="d-flex align-items-center gap-3">
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+        <div><h4 class="fw-bold mb-0" style="color:#1e293b;">Letter templates</h4><p class="text-muted mb-0" style="font-size:.85rem;">Ready wording for offer and appointment letters</p></div>
+    </div>
+    <div class="d-flex gap-2">
+        <a asp-action="CreateTemplate" asp-route-type="Appointment" asp-permission="OfferLetter:Create" class="btn btn-outline-primary" style="border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Appointment template</a>
+        <a asp-action="CreateTemplate" asp-route-type="Offer" asp-permission="OfferLetter:Create" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Offer template</a>
+    </div>
+</div>
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table tbl-clean mb-0">
+        <thead><tr><th class="ps-3">Template</th><th>For</th><th>Heading</th><th>Used</th><th>Status</th><th class="pe-3">Actions</th></tr></thead>
+        <tbody>
+            @if (!Model.Any()) { <tr><td colspan="6" class="text-center py-5 text-muted">No templates yet</td></tr> }
+            @foreach (var t in Model)
+            {
+                <tr>
+                    <td class="ps-3 fw-semibold">@t.TemplateName</td>
+                    <td style="font-size:.85rem;">@t.TypeLabel</td>
+                    <td class="text-muted" style="font-size:.82rem;">@t.Title</td>
+                    <td style="font-size:.82rem;">@t.LetterCount letter(s)</td>
+                    <td><span class="badge @(t.IsActive ? "badge-ok" : "badge-neu") rounded-pill">@(t.IsActive ? "Active" : "Inactive")</span></td>
+                    <td class="pe-3">
+                        <div class="d-flex gap-1">
+                            @if (t.IsActive) { <a asp-action="Create" asp-route-type="@t.LetterType" asp-route-templateId="@t.Id" asp-permission="OfferLetter:Create" class="btn btn-sm btn-outline-primary text-nowrap" style="border-radius:7px;"><i class="bi bi-plus-lg me-1"></i>Use</a> }
+                            <a asp-action="EditTemplate" asp-route-id="@t.Id" asp-permission="OfferLetter:Edit" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Edit" aria-label="Edit @t.TemplateName"><i class="bi bi-pencil"></i></a>
+                            <form asp-action="DeleteTemplate" method="post" asp-permission="OfferLetter:Delete" data-swal-confirm="true" data-swal-title="Delete template?" data-swal-text="Letters already created are not changed." data-swal-confirm-button="Yes, delete">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Delete" aria-label="Delete @t.TemplateName"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div></div></div>

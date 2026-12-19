@@ -19,5 +19,8 @@ namespace CentralLicenceApp.Services
 
         /// <summary>Renders the ClientScopeOfWork/Print view (A4) to PDF bytes. Must run inside a request.</summary>
         Task<byte[]> RenderScopeOfWorkPdfAsync(ScopeOfWorkDocumentModel model);
+
+        /// <summary>Renders the OfferLetter/Print view (A4) to PDF bytes. Must run inside a request.</summary>
+        Task<byte[]> RenderOfferLetterPdfAsync(OfferLetterViewModel model);
     }
 }

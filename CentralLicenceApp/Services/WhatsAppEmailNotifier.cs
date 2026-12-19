@@ -30,6 +30,9 @@ namespace CentralLicenceApp.Services
             // Scope of Work sends its own WhatsApp (OTP, link, signed copy).
             ScopeOfWorkShareService.EmailTypeLink, ScopeOfWorkShareService.EmailTypeOtp, ScopeOfWorkShareService.EmailTypeSigned,
             ScopeOfWorkShareService.EmailTypeRevision,
+            // Offer / appointment letters send their own WhatsApp too.
+            OfferLetterShareService.EmailTypeLink, OfferLetterShareService.EmailTypeOtp, OfferLetterShareService.EmailTypeSigned,
+            OfferLetterShareService.EmailTypeRevision,
             // Campaigns send their own WhatsApp (and respect opt-outs).
             CampaignDispatcher.EmailType };
 

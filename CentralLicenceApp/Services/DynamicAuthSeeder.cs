@@ -136,6 +136,7 @@ namespace CentralLicenceApp.Services
                         }),
                     new MenuDef("Campaign", "Link", "Campaign", "Index", "bi bi-megaphone", CrudPerms, R_Admin),
                     new MenuDef("Client Scope of Work Agreement", "Link", "ClientScopeOfWork", "Index", "bi bi-file-earmark-ruled", new[]{"View","Create","Edit","Delete","Print"}, R_AllNonClient),
+                    new MenuDef("Offer & Appointment Letters", "Link", "OfferLetter", "Index", "bi bi-envelope-paper", new[]{"View","Create","Edit","Delete","Print"}, R_Admin),
                     new MenuDef("Task Payout", "Collapsible", null, null, "bi bi-gear", ViewOnly, R_AdminFinance,
                         Children: new[]
                         {

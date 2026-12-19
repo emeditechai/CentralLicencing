@@ -1,0 +1,89 @@
+@model List<CentralLicenceApp.Models.OfferLetter>
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = "Offer & Appointment Letters";
+    var search = ViewBag.Search as string;
+    var type = ViewBag.Type as string;
+    var latest = ViewBag.Latest as Dictionary<int, OfferLetterShare> ?? new();
+}
+<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">Offer &amp; Appointment Letters</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">Issue an offer, get it signed, then convert it to an appointment letter</p>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+        <form asp-action="Index" method="get" class="d-flex gap-2">
+            <select name="type" class="form-select form-select-sm" style="border-radius:10px;width:auto;" aria-label="Letter type" onchange="this.form.submit()">
+                <option value="">All letters</option>
+                <option value="Offer" selected="@(type == "Offer")">Offer letters</option>
+                <option value="Appointment" selected="@(type == "Appointment")">Appointment letters</option>
+            </select>
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Name, position, email or mobile" style="border-radius:10px;width:220px;" aria-label="Search letters" />
+            <button type="submit" class="btn btn-sm btn-outline-secondary" style="border-radius:10px;" title="Search"><i class="bi bi-search"></i></button>
+        </form>
+        <a asp-action="Templates" class="btn btn-outline-secondary" style="border-radius:10px;"><i class="bi bi-layout-text-window me-1"></i>Templates</a>
+        <a asp-action="Create" asp-route-type="Appointment" asp-permission="OfferLetter:Create" class="btn btn-outline-primary" style="border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Appointment Letter</a>
+        <a asp-action="Create" asp-route-type="Offer" asp-permission="OfferLetter:Create" class="btn text-white" style="background:#180a3c;border-radius:10px;"><i class="bi bi-plus-lg me-1"></i>Offer Letter</a>
+    </div>
+</div>
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table tbl-clean mb-0">
+        <thead><tr><th class="ps-3">Letter No.</th><th>Candidate</th><th>Position</th><th>Letter date</th><th>Joining date</th><th>Signature</th><th class="pe-3">Actions</th></tr></thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-envelope-paper fs-1 d-block mb-2"></i>No letters found</td></tr>
+            }
+            @foreach (var l in Model)
+            {
+                latest.TryGetValue(l.Id, out var s);
+                <tr>
+                    <td class="ps-3">
+                        <a asp-action="Links" asp-route-id="@l.Id" class="fw-semibold text-decoration-none">@l.LetterNo</a>
+                        <div><span class="badge rounded-pill" style="font-size:.7rem;@(l.LetterType == LetterTypes.Appointment ? "background:#dbeafe;color:#1d4ed8;" : "background:#ede9fe;color:#6d28d9;")">@l.TypeLabel</span></div>
+                        @if (l.SourceLetterNo != null) { <div class="text-muted" style="font-size:.72rem;">from @l.SourceLetterNo</div> }
+                    </td>
+                    <td><div class="fw-semibold" style="font-size:.875rem;">@l.CandidateName</div><div class="text-muted" style="font-size:.75rem;">@l.CandidateEmail @l.CandidateMobile</div></td>
+                    <td style="font-size:.85rem;">@l.Position</td>
+                    <td style="font-size:.82rem;white-space:nowrap;">@l.LetterDate.ToString("dd MMM yyyy")</td>
+                    <td style="font-size:.82rem;white-space:nowrap;">@(l.JoiningDate?.ToString("dd MMM yyyy") ?? "-")</td>
+                    <td>
+                        @if (s == null) { <span class="text-muted" style="font-size:.8rem;">Not sent</span> }
+                        else { <span class="badge rounded-pill px-2 py-1" style="font-size:.73rem;@s.BadgeStyle">@s.DisplayStatus</span> }
+                        @if (s?.IsSigned == true) { <div class="text-muted" style="font-size:.72rem;">@s.SignedAt?.ToString("dd MMM yyyy")</div> }
+                    </td>
+                    <td class="pe-3">
+                        <div class="d-flex gap-1 align-items-center">
+                            @if (l.LetterType == LetterTypes.Offer && s?.IsSigned == true)
+                            {
+                                if (l.AppointmentLetterId.HasValue)
+                                {
+                                    <a asp-action="Links" asp-route-id="@l.AppointmentLetterId" class="btn btn-sm btn-outline-success text-nowrap" style="border-radius:7px;"><i class="bi bi-person-check me-1"></i>Appointment letter</a>
+                                }
+                                else
+                                {
+                                    <a asp-action="Create" asp-route-sourceId="@l.Id" asp-permission="OfferLetter:Create" class="btn btn-sm btn-success text-nowrap" style="border-radius:7px;"><i class="bi bi-arrow-right-circle me-1"></i>Convert to Appointment</a>
+                                }
+                            }
+                            <a asp-action="Links" asp-route-id="@l.Id" class="btn btn-sm btn-outline-primary" style="border-radius:7px;" title="Send &amp; track" aria-label="Send and track @l.LetterNo"><i class="bi bi-send"></i></a>
+                            <a asp-action="Print" asp-route-id="@l.Id" asp-permission="OfferLetter:Print" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Preview / print (A4)" aria-label="Preview @l.LetterNo"><i class="bi bi-printer"></i></a>
+                            @if (s?.IsSigned != true)
+                            {
+                                <a asp-action="Edit" asp-route-id="@l.Id" asp-permission="OfferLetter:Edit" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="Edit" aria-label="Edit @l.LetterNo"><i class="bi bi-pencil"></i></a>
+                            }
+                            @if (s == null)
+                            {
+                                <form asp-action="Delete" asp-permission="OfferLetter:Delete" method="post" data-swal-confirm="true" data-swal-title="Delete letter?"
+                                      data-swal-text="This letter has not been sent. It will be permanently deleted." data-swal-confirm-button="Yes, delete">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@l.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Delete" aria-label="Delete @l.LetterNo"><i class="bi bi-trash"></i></button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div></div></div>

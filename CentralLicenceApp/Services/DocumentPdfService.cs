@@ -62,6 +62,14 @@ namespace CentralLicenceApp.Services
             return await RenderHtmlToPdfAsync(html);
         }
 
+        public async Task<byte[]> RenderOfferLetterPdfAsync(OfferLetterViewModel model)
+        {
+            model.HideToolbar = true;
+            model.AutoPrint = false;
+            var html = await _viewRenderer.RenderToStringAsync("OfferLetter/Print", model);
+            return await RenderHtmlToPdfAsync(InlineLocalImages(html));
+        }
+
         private async Task<byte[]> RenderHtmlToPdfAsync(string html)
         {
             // Reuse the shared browser — no cold-start on each call.

@@ -1,0 +1,125 @@
+@model CentralLicenceApp.Models.OfferLetter
+@using CentralLicenceApp.Models
+@{
+    ViewData["Title"] = $"{Model.LetterNo} – {Model.CandidateName}";
+    var shares = ViewBag.Shares as List<OfferLetterShare> ?? new();
+    var missing = ViewBag.Missing as List<string> ?? new();
+    var latest = shares.FirstOrDefault();
+    var signed = shares.FirstOrDefault(s => s.IsSigned);
+    var hasSignatory = Model.GetSignatoryUserIds().Any();
+    var ready = missing.Count == 0 && hasSignatory;
+}
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+    <a asp-action="Index" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@Model.CandidateName</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">
+            @Model.TypeLabel @Model.LetterNo · @Model.Position@(Model.JoiningDate.HasValue ? " · joining " + Model.JoiningDate.Value.ToString("dd MMM yyyy") : "")
+            @if (Model.SourceLetterId.HasValue) { <text> · from offer <a asp-action="Links" asp-route-id="@Model.SourceLetterId">@Model.SourceLetterNo</a></text> }
+        </p>
+    </div>
+    <div class="ms-auto d-flex gap-2">
+        <a asp-action="Print" asp-route-id="@Model.Id" asp-permission="OfferLetter:Print" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary" style="border-radius:8px;"><i class="bi bi-eye me-1"></i>Preview</a>
+        @if (signed == null)
+        {
+            <a asp-action="Edit" asp-route-id="@Model.Id" asp-permission="OfferLetter:Edit" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;"><i class="bi bi-pencil me-1"></i>Edit</a>
+        }
+        else if (Model.LetterType == LetterTypes.Offer && Model.AppointmentLetterId == null)
+        {
+            <a asp-action="Create" asp-route-sourceId="@Model.Id" asp-permission="OfferLetter:Create" class="btn btn-sm btn-success" style="border-radius:8px;"><i class="bi bi-arrow-right-circle me-1"></i>Convert to Appointment Letter</a>
+        }
+        else if (Model.AppointmentLetterId.HasValue)
+        {
+            <a asp-action="Links" asp-route-id="@Model.AppointmentLetterId" class="btn btn-sm btn-outline-success" style="border-radius:8px;"><i class="bi bi-person-check me-1"></i>Open appointment letter</a>
+        }
+    </div>
+</div>
+
+@if (latest?.IsRevisionRequested == true)
+{
+    <div class="alert alert-warning" role="status">
+        <div class="fw-bold"><i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>The candidate asked for changes</div>
+        <div class="small mb-2">@latest.RevisionRequestedBy · @latest.RevisionRequestedAt?.ToString("dd MMM yyyy, hh:mm tt")</div>
+        <div style="white-space:pre-wrap;">@latest.RevisionComments</div>
+        <div class="small mt-2">Edit the letter, then send the revised version below.</div>
+    </div>
+}
+
+@if (signed == null)
+{
+    <form asp-action="SendToCandidate" asp-route-id="@Model.Id" asp-permission="OfferLetter:Edit" method="post" class="card mb-4" id="sendForm">
+        <div class="card-body p-4">
+            @Html.AntiForgeryToken()
+            <div class="fw-semibold mb-3"><i class="bi bi-send me-1" style="color:#6366f1;"></i>@(latest == null ? "Send for signature" : latest.IsRevisionRequested ? "Send the revised letter" : "Send again")</div>
+            @if (!ready)
+            {
+                <div class="alert alert-warning py-2 small">
+                    @if (missing.Count > 0) { <div>Fill in before sending: <strong>@string.Join(", ", missing)</strong></div> }
+                    @if (!hasSignatory) { <div>Choose an authorised signatory before sending.</div> }
+                    <a asp-action="Edit" asp-route-id="@Model.Id">Edit the letter</a>
+                </div>
+            }
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="viaEmail" value="true" id="viaEmail" @(string.IsNullOrWhiteSpace(Model.CandidateEmail) ? "" : "checked") /><label class="form-check-label small fw-semibold" for="viaEmail"><i class="bi bi-envelope me-1"></i>Email</label></div>
+                    <input type="email" name="email" class="form-control" maxlength="256" value="@Model.CandidateEmail" aria-label="Email address" placeholder="candidate@example.com" />
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="viaWhatsApp" value="true" id="viaWhatsApp" @(string.IsNullOrWhiteSpace(Model.CandidateMobile) ? "" : "checked") /><label class="form-check-label small fw-semibold" for="viaWhatsApp"><i class="bi bi-whatsapp me-1"></i>WhatsApp</label></div>
+                    <input type="tel" name="mobile" class="form-control" maxlength="30" value="@Model.CandidateMobile" aria-label="WhatsApp number" placeholder="10-digit mobile or +country code" />
+                </div>
+            </div>
+            <p class="small text-muted mt-3 mb-3">The candidate gets a secure link, valid for 30 days. A one-time code is sent to the email and WhatsApp number above when they open it.@(latest?.IsOpen == true ? " Sending again cancels the earlier link." : "")</p>
+            <button type="submit" class="btn text-white" style="background:#4f46e5;border-radius:10px;" @(ready ? "" : "disabled")><i class="bi bi-send me-1"></i>Send link</button>
+        </div>
+    </form>
+}
+
+<div class="card"><div class="card-body p-0"><div class="table-responsive">
+    <table class="table tbl-clean mb-0">
+        <thead><tr><th class="ps-3">Ver.</th><th>Sent</th><th>To</th><th>Status</th><th>Opened / verified</th><th>Response</th><th class="pe-3">Actions</th></tr></thead>
+        <tbody>
+            @if (!shares.Any()) { <tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-send fs-1 d-block mb-2"></i>Not sent to the candidate yet</td></tr> }
+            @foreach (var s in shares)
+            {
+                <tr style="font-size:.82rem;">
+                    <td class="ps-3 fw-semibold">v@(s.VersionNo)</td>
+                    <td>@s.SentAt.ToString("dd MMM yyyy, hh:mm tt")<div class="text-muted" style="font-size:.75rem;">@s.SentByName · expires @s.ExpiresAt.ToString("dd MMM yyyy")</div></td>
+                    <td>
+                        @if (s.SentViaEmail) { <div><i class="bi bi-envelope me-1"></i>@s.RecipientEmail</div> }
+                        @if (s.SentViaWhatsApp) { <div><i class="bi bi-whatsapp me-1"></i>@s.RecipientMobile</div> }
+                    </td>
+                    <td><span class="badge rounded-pill px-2 py-1" style="@s.BadgeStyle">@s.DisplayStatus</span></td>
+                    <td>@(s.FirstViewedAt?.ToString("dd MMM, hh:mm tt") ?? "-")<div class="text-muted">@(s.VerifiedAt.HasValue ? "OTP " + s.VerifiedAt.Value.ToString("dd MMM, hh:mm tt") : "")</div></td>
+                    <td style="max-width:300px;">
+                        @if (s.IsSigned) { <div class="fw-semibold">@s.SignerName</div><div class="text-muted">@s.SignedAt?.ToString("dd MMM yyyy, hh:mm tt")</div> }
+                        else if (s.IsRevisionRequested) { <details><summary>Changes requested</summary><div class="p-2 mt-1 rounded" style="white-space:pre-wrap;background:#fffbeb;">@s.RevisionComments</div></details> }
+                        else { <span class="text-muted">-</span> }
+                    </td>
+                    <td class="pe-3">
+                        <div class="d-flex gap-1">
+                            <a asp-action="SentCopy" asp-route-shareId="@s.Id" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary" style="border-radius:7px;" title="View letter as sent" aria-label="View version @s.VersionNo"><i class="bi bi-eye"></i></a>
+                            @if (s.IsSigned && !string.IsNullOrWhiteSpace(s.SignedPdfFile))
+                            {
+                                <a asp-action="SignedPdf" asp-route-shareId="@s.Id" class="btn btn-sm btn-outline-success" style="border-radius:7px;" title="Download signed PDF" aria-label="Download signed PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+                            }
+                            @if (s.IsOpen)
+                            {
+                                <form asp-action="CancelLink" asp-permission="OfferLetter:Edit" method="post" data-swal-confirm="true" data-swal-title="Cancel this link?" data-swal-text="The candidate will no longer be able to open or sign it." data-swal-confirm-button="Yes, cancel link">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="shareId" value="@s.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="border-radius:7px;" title="Cancel link" aria-label="Cancel link"><i class="bi bi-x-lg"></i></button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div></div></div>
+@section Scripts {
+<script>
+    document.getElementById('sendForm')?.addEventListener('submit', e => { const b = e.target.querySelector('[type=submit]'); setTimeout(() => b.disabled = true); });
+</script>
+}

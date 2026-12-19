@@ -1,0 +1,93 @@
+@model CentralLicenceApp.Models.OfferLetterViewModel
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebEnv
+@* The finished letter: print page, signed PDF and candidate portal all render this. Styles: _ScopeOfWorkDocumentStyles + the block below. *@
+@{
+    var doc = Model.Doc;
+    var share = Model.Share;
+    var hasHead = CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, doc.HeaderImagePath);
+}
+<style>
+    .sow-doc.letter{font-size:12px;}
+    .sow-doc.letter .rt{font-size:12px;}
+    .sow-doc.letter .rt h3{font-size:12.5px;margin:9px 0 2px;}
+    .sow-doc.letter .doc-title{margin:4px 0 12px;font-size:15px;}
+    .sow-doc.letter .co{text-align:center;border-bottom:1.5px solid #1e293b;padding-bottom:6px;margin-bottom:12px;}
+    .sow-doc.letter .co-name{font-size:18px;font-weight:700;color:#0f172a;}
+    .sow-doc.letter .co-addr{font-size:10.5px;color:#475569;}
+    .sow-doc.letter .letter-no{font-size:10.5px;color:#475569;text-align:right;margin-bottom:4px;}
+    .sow-doc.letter .sign-off{margin-top:8mm;}
+    .sow-doc.letter .sig-row{justify-content:flex-start;gap:14mm;}
+    .sow-doc.letter .sig-block{text-align:left;}
+    .sow-doc.letter .sig-img{margin:0 0 2px;}
+    .sow-doc.letter .accept.blank{background:#fff;border-color:#94a3b8;}
+    .sow-doc.letter .accept.blank .accept-title{color:#334155;}
+    .sow-doc.letter .fill td{padding:5px 8px 0 0;font-size:11.5px;}
+    .sow-doc.letter .fill td + td{border-bottom:1px solid #94a3b8;min-width:65mm;}
+    .sow-doc.letter mark.missing{background:#fef08a;color:#92400e;padding:0 2px;}
+</style>
+<div class="sow-doc letter" style="@doc.WatermarkCss">
+    @if (!hasHead)
+    {
+        <div class="co">
+            <div class="co-name">@doc.CompanyName</div>
+            @if (!string.IsNullOrWhiteSpace(doc.CompanyAddress)) { <div class="co-addr">@doc.CompanyAddress</div> }
+        </div>
+    }
+    <div class="doc-title">@doc.Title</div>
+    <div class="letter-no">Ref. No.: @doc.LetterNo</div>
+
+    <div class="body rt">@Html.Raw(CentralLicenceApp.Helpers.HtmlText.ForPrint(doc.ContentHtml))</div>
+
+    <div class="sig-section sign-off">
+        <div>Yours sincerely,</div>
+        <div><strong>For @doc.CompanyName</strong></div>
+        <div class="sig-row">
+            @foreach (var s in doc.Signatories)
+            {
+                <div class="sig-block">
+                    @if (CentralLicenceApp.Helpers.WebFile.Exists(WebEnv, s.SignaturePath)) { <img class="sig-img" src="@Url.Content(s.SignaturePath!)" alt="Signature of @s.Name" /> }
+                    else { <div class="sig-space"></div> }
+                    <div class="sig-line"></div>
+                    <div class="sig-name">@s.Name</div>
+                    <div class="sig-label">Authorised Signatory</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="sig-section">
+        <div class="accept @(Model.IsSigned ? "" : "blank")">
+            <div class="accept-title">Acceptance</div>
+            @if (Model.IsSigned)
+            {
+                <p class="accept-text">I, <strong>@share!.SignerName</strong>, have read and understood the above terms and accept this @(doc.LetterType == CentralLicenceApp.Models.LetterTypes.Appointment ? "appointment" : "offer").</p>
+                <div class="accept-grid">
+                    <div class="accept-sign">
+                        @if (!string.IsNullOrEmpty(Model.CandidateSignatureDataUri)) { <img class="client-sig" src="@Model.CandidateSignatureDataUri" alt="Signature of @share.SignerName" /> }
+                        else { <div class="sig-space"></div> }
+                        <div class="sig-line"></div>
+                        <div class="sig-name">@share.SignerName</div>
+                        <div class="sig-label">@doc.Position</div>
+                    </div>
+                    <table class="audit">
+                        <tr><td>Signed on</td><td>@share.SignedAt?.ToString("dd MMM yyyy, hh:mm:ss tt")</td></tr>
+                        <tr><td>Signature</td><td>@(share.SignatureMethod == "Typed" ? "Typed name (chosen style)" : "Uploaded image")</td></tr>
+                        <tr><td>Verified by OTP</td><td>@share.VerifiedAt?.ToString("dd MMM yyyy, hh:mm tt")</td></tr>
+                        <tr><td>IP address</td><td>@share.SignerIp</td></tr>
+                        <tr><td>Document ID</td><td class="mono">@doc.LetterNo-@share.Id</td></tr>
+                        <tr><td>Fingerprint</td><td class="mono">@share.ContentHash</td></tr>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="accept-text">I have read and understood the above terms and accept this @(doc.LetterType == CentralLicenceApp.Models.LetterTypes.Appointment ? "appointment" : "offer").</p>
+                <table class="fill">
+                    <tr><td>Signature:</td><td>&nbsp;</td></tr>
+                    <tr><td>Name:</td><td>@doc.CandidateName</td></tr>
+                    <tr><td>Date:</td><td>&nbsp;</td></tr>
+                </table>
+            }
+        </div>
+    </div>
+</div>

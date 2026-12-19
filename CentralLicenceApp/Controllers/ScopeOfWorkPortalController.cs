@@ -349,7 +349,7 @@ namespace CentralLicenceApp.Controllers
         private void ClearSession(ScopeOfWorkShare share) =>
             Response.Cookies.Delete(CookieName(share), new CookieOptions { Path = "/sow" });
 
-        private static async Task<(byte[]? Bytes, string Ext, string? Error)> ReadUploadedSignatureAsync(IFormFile? file)
+        internal static async Task<(byte[]? Bytes, string Ext, string? Error)> ReadUploadedSignatureAsync(IFormFile? file)
         {
             if (file == null || file.Length == 0) return (null, "", "Choose a signature image to upload.");
             if (file.Length > MaxUploadBytes) return (null, "", "Signature image must be 2 MB or smaller.");
@@ -365,7 +365,7 @@ namespace CentralLicenceApp.Controllers
             return (bytes, isPng ? ".png" : ".jpg", null);
         }
 
-        private static (byte[]? Bytes, string? Error) ReadTypedSignature(string? dataUrl)
+        internal static (byte[]? Bytes, string? Error) ReadTypedSignature(string? dataUrl)
         {
             const string prefix = "data:image/png;base64,";
             if (string.IsNullOrEmpty(dataUrl) || !dataUrl.StartsWith(prefix, StringComparison.Ordinal))

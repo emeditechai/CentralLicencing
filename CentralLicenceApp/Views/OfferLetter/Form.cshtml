@@ -1,0 +1,182 @@
+@model CentralLicenceApp.Models.ViewModels.OfferLetterFormViewModel
+@using CentralLicenceApp.Models
+@using System.Text.Json
+@{
+    var kind = LetterTypes.Label(Model.LetterType);
+    var converting = Model.SourceLetterId.HasValue && Model.IsNew;
+    ViewData["Title"] = Model.IsTemplate ? $"{(Model.IsNew ? "New" : "Edit")} {kind} Template" : converting ? "Convert to Appointment Letter" : $"{(Model.IsNew ? "New" : "Edit")} {kind}";
+    var action = (Model.IsNew ? "Create" : "Edit") + (Model.IsTemplate ? "Template" : "");
+    var back = Model.IsTemplate ? Url.Action("Templates") : Model.IsNew ? Url.Action("Index") : Url.Action("Links", new { id = Model.Id });
+    var signatoryUsers = ViewBag.SignatoryUsers as List<UserMaster> ?? new();
+    var templates = ViewBag.Templates as List<OfferLetterTemplate> ?? new();
+    var source = ViewBag.SourceOffer as OfferLetter;
+    var latest = ViewBag.Latest as OfferLetterShare;
+    var standard = CentralLicenceApp.Services.OfferLetterMerge.StandardFields.Where(f => Model.SourceLetterId.HasValue || !f.StartsWith("Offer "));
+}
+<div class="d-flex align-items-center gap-3 mb-4">
+    <a href="@back" class="btn btn-sm btn-outline-secondary" style="border-radius:8px;" title="Back"><i class="bi bi-arrow-left"></i></a>
+    <div>
+        <h4 class="fw-bold mb-0" style="color:#1e293b;">@ViewData["Title"]</h4>
+        <p class="text-muted mb-0" style="font-size:.85rem;">@(Model.IsTemplate ? "Wording, page layout and signatory to reuse for many candidates" : "Choose a template or paste your own letter, fill in the details, then send it for signature")</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary ms-auto" style="border-radius:8px;" id="previewBtn"><i class="bi bi-eye me-1"></i>Preview letter</button>
+</div>
+
+<form asp-action="@action" asp-route-id="@(Model.IsNew ? null : Model.Id)" method="post" enctype="multipart/form-data" id="letterForm" style="max-width:1000px;" novalidate>
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Id" value="@Model.Id" />
+    <input type="hidden" name="IsTemplate" value="@(Model.IsTemplate ? "true" : "false")" />
+    <input type="hidden" name="LetterType" value="@Model.LetterType" />
+    <input type="hidden" name="SourceLetterId" value="@Model.SourceLetterId" />
+    <input type="hidden" name="LetterContent" id="contentHidden" />
+    <input type="hidden" name="FieldValuesJson" id="fieldsHidden" />
+
+    @if (converting && source != null)
+    {
+        <div class="alert alert-info py-2 small" role="status"><i class="bi bi-arrow-right-circle me-1"></i>From accepted offer <strong>@source.LetterNo</strong>. The candidate's details are copied; confirm the joining date and choose the appointment template.</div>
+    }
+    @if (latest?.IsRevisionRequested == true)
+    {
+        <div class="alert alert-warning" role="status"><div class="fw-bold">Changes requested by @latest.RevisionRequestedBy</div><div style="white-space:pre-wrap;">@latest.RevisionComments</div></div>
+    }
+    else if (latest?.IsOpen == true)
+    {
+        <div class="alert alert-warning py-2 small" role="status">This letter has been sent and is waiting for the candidate. After saving, send it again so they get the new version.</div>
+    }
+    @if (!ViewData.ModelState.IsValid)
+    {
+        <div asp-validation-summary="All" class="alert alert-danger py-2 px-3 rounded-3 mb-3" style="font-size:.85rem;"></div>
+    }
+
+    @if (Model.IsTemplate)
+    {
+        <div class="card mb-4"><div class="card-body p-4">
+            <label class="form-label fw-semibold small" for="TemplateName">Template name <span class="text-danger">*</span></label>
+            <input asp-for="TemplateName" class="form-control" maxlength="150" style="border-radius:10px;" />
+            <div class="form-check mt-3"><input asp-for="IsActive" class="form-check-input" type="checkbox" /><label asp-for="IsActive" class="form-check-label small fw-semibold">Active (shown when writing a letter)</label></div>
+        </div></div>
+    }
+    else
+    {
+        @if (Model.IsNew)
+        {
+            <div class="card mb-4"><div class="card-body p-3 d-flex flex-wrap gap-2 align-items-center">
+                <label for="TemplateId" class="fw-semibold small mb-0"><i class="bi bi-layout-text-window me-1" style="color:#6366f1;"></i>Template</label>
+                <select name="TemplateId" id="TemplateId" class="form-select form-select-sm" style="border-radius:8px;max-width:420px;">
+                    <option value="">-- None: I'll paste my own letter --</option>
+                    @foreach (var t in templates) { <option value="@t.Id" selected="@(Model.TemplateId == t.Id)">@t.TemplateName</option> }
+                </select>
+                <a asp-action="Templates" class="small" target="_blank">Manage templates</a>
+            </div></div>
+        }
+        <div class="card mb-4"><div class="card-body p-4">
+            <div class="fw-semibold mb-3"><i class="bi bi-person me-1"></i>Candidate</div>
+            <div class="row g-3">
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="CandidateName">Candidate name <span class="text-danger">*</span></label><input asp-for="CandidateName" class="form-control" maxlength="150" style="border-radius:10px;" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="Position">Position <span class="text-danger">*</span></label><input asp-for="Position" class="form-control" maxlength="150" style="border-radius:10px;" placeholder="e.g. Support Executive" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="CandidateEmail">Email</label><input asp-for="CandidateEmail" type="email" class="form-control" maxlength="256" style="border-radius:10px;" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="CandidateMobile">Mobile / WhatsApp</label><input asp-for="CandidateMobile" type="tel" class="form-control" maxlength="30" style="border-radius:10px;" /></div>
+                <div class="col-12"><label class="form-label fw-semibold small" for="CandidateAddress">Address</label><textarea asp-for="CandidateAddress" class="form-control" rows="2" maxlength="500" style="border-radius:10px;"></textarea></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="LetterDate">Letter date <span class="text-danger">*</span></label><input type="date" name="LetterDate" id="LetterDate" value="@Model.LetterDate?.ToString("yyyy-MM-dd")" class="form-control" style="border-radius:10px;" /></div>
+                <div class="col-md-6"><label class="form-label fw-semibold small" for="JoiningDate">@(Model.IsAppointment ? "Joining date" : "Proposed joining date") @if (Model.IsAppointment) { <span class="text-danger">*</span> }</label><input type="date" name="JoiningDate" id="JoiningDate" value="@Model.JoiningDate?.ToString("yyyy-MM-dd")" class="form-control" style="border-radius:10px;" /></div>
+            </div>
+            <div id="customFields" class="d-none">
+                <hr />
+                <div class="fw-semibold mb-1"><i class="bi bi-input-cursor-text me-1"></i>Details used in this letter</div>
+                <p class="small text-muted">These come from the <code>{{…}}</code> fields in the letter below. All must be filled in before sending.</p>
+                <div class="row g-3" id="customFieldRows"></div>
+            </div>
+        </div></div>
+    }
+
+    <div class="card mb-4"><div class="card-body p-4">
+        <label class="form-label fw-semibold small" for="Title">Letter heading <span class="text-danger">*</span></label>
+        <input asp-for="Title" class="form-control mb-3" maxlength="200" style="border-radius:10px;" placeholder="@(kind) – {{Position}}" />
+        <label class="form-label fw-semibold small">Letter <span class="text-danger">*</span></label>
+        <p class="small text-muted mb-2">
+            Write it from the date down to the last line. The company heading, “Yours sincerely”, signatures and the acceptance box are added automatically.
+            For any other detail, type your own field, e.g. <code>{{Monthly Salary}}</code>, or with a usual value, <code>{{Extra Hour Rate|50}}</code>.
+        </p>
+        <div class="d-flex flex-wrap gap-1 mb-2 align-items-center">
+            <span class="small text-muted me-1">Insert:</span>
+            @foreach (var f in standard) { <button type="button" class="btn btn-sm btn-light border py-0 px-2" style="font-size:.75rem;" data-field="{{@f}}">@f</button> }
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 ms-auto" style="font-size:.75rem;" id="tidyBtn" title="Turns [Name], [Address]… into fields and removes the heading, signature and acceptance lines"><i class="bi bi-magic me-1"></i>Tidy pasted letter</button>
+        </div>
+        <div id="quillToolbar" style="border-radius:10px 10px 0 0;border:1px solid #dee2e6;">
+            <span class="ql-formats"><select class="ql-header"><option selected></option><option value="1">Heading 1</option><option value="2">Heading 2</option><option value="3">Heading 3</option></select></span>
+            <span class="ql-formats"><button class="ql-bold"></button><button class="ql-italic"></button><button class="ql-underline"></button><button class="ql-strike"></button></span>
+            <span class="ql-formats"><select class="ql-color"></select><select class="ql-background"></select><select class="ql-align"></select></span>
+            <span class="ql-formats"><button class="ql-list" value="ordered"></button><button class="ql-list" value="bullet"></button><button class="ql-indent" value="-1"></button><button class="ql-indent" value="+1"></button></span>
+            <span class="ql-formats"><button class="ql-link"></button><button class="ql-clean"></button></span>
+        </div>
+        <div id="quillEditor" style="border:1px solid #dee2e6;border-top:none;border-radius:0 0 10px 10px;min-height:420px;font-size:.9rem;">@Html.Raw(Model.LetterContent)</div>
+        <div id="tidyStatus" class="small text-muted mt-1" role="status"></div>
+    </div></div>
+
+    <div class="card mb-4"><div class="card-body p-4">
+        <div class="fw-semibold mb-1"><i class="bi bi-pen me-1"></i>Authorised signatory</div>
+        <p class="small text-muted mb-2">Up to @OfferLetterContentBase.MaxSignatories. Needed before the letter can be sent.</p>
+        @if (!signatoryUsers.Any()) { <div class="small text-muted">No core members with a digital signature found. Upload signatures in User Master.</div> }
+        @foreach (var u in signatoryUsers)
+        {
+            <div class="form-check form-check-inline"><input class="form-check-input sig-check" type="checkbox" name="SignatoryUserIds" value="@u.Id" id="sig@(u.Id)" @(Model.SignatoryUserIds.Contains(u.Id) ? "checked" : "") /><label class="form-check-label small" for="sig@(u.Id)">@(string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName)</label></div>
+        }
+    </div></div>
+
+    <details class="card mb-4" id="layoutCard" @(Model.HeaderImagePath != null || Model.FooterImagePath != null || !string.IsNullOrEmpty(Model.WatermarkText) || !ViewData.ModelState.IsValid ? "open" : "")>
+        <summary class="card-body p-4 fw-semibold" style="cursor:pointer;"><i class="bi bi-images me-1"></i>Letterhead, footer &amp; watermark <span class="text-muted fw-normal small">(optional)</span></summary>
+        <div class="card-body p-4 pt-0"><div class="row g-4">
+            @foreach (var s in new[]
+            {
+                (P: "Header", Path: Model.HeaderImagePath, W: Model.HeaderWidthPct, H: Model.HeaderHeightMm, S: Model.HeaderStretch, MaxH: ImageSize.MaxHeaderHeightMm),
+                (P: "Footer", Path: Model.FooterImagePath, W: Model.FooterWidthPct, H: Model.FooterHeightMm, S: Model.FooterStretch, MaxH: ImageSize.MaxFooterHeightMm)
+            })
+            {
+                <div class="col-md-6">
+                    <label class="form-label small fw-semibold" for="@(s.P)ImageFile">@s.P picture <span class="text-muted fw-normal">(JPG/PNG, up to 5 MB)</span></label>
+                    <div class="border rounded-3 bg-light text-center p-1 mb-2" style="min-height:60px;" id="@(s.P)Box">
+                        <img src="@(s.Path == null ? "" : Url.Content(s.Path))" alt="@s.P" style="max-width:100%;max-height:110px;" class="@(s.Path == null ? "d-none" : "")" />
+                        <span class="small text-muted d-block pt-3 @(s.Path == null ? "" : "d-none")">@(s.P == "Header" ? "None: company name and address are printed" : "None")</span>
+                    </div>
+                    <input type="file" name="@(s.P)ImageFile" id="@(s.P)ImageFile" class="form-control form-control-sm" accept=".jpg,.jpeg,.png" data-box="@(s.P)Box" />
+                    <div class="form-check mt-1 @(s.Path == null ? "d-none" : "")" id="@(s.P)RemoveRow"><input class="form-check-input" type="checkbox" name="Remove@(s.P)Image" value="true" id="Remove@(s.P)Image" /><label class="form-check-label small" for="Remove@(s.P)Image">Don't use this picture</label></div>
+                    <div class="d-flex flex-wrap gap-2 mt-2 align-items-end">
+                        <div><label class="small text-muted d-block" for="@(s.P)WidthPct">Width (%)</label><input type="number" min="20" max="100" name="@(s.P)WidthPct" id="@(s.P)WidthPct" value="@(s.W ?? 100)" class="form-control form-control-sm" style="width:90px;" /></div>
+                        <div><label class="small text-muted d-block" for="@(s.P)HeightMm">Height (mm)</label><input type="number" min="5" max="@s.MaxH" name="@(s.P)HeightMm" id="@(s.P)HeightMm" value="@s.H" placeholder="Auto" class="form-control form-control-sm" style="width:100px;" /></div>
+                        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" name="@(s.P)Stretch" value="true" id="@(s.P)Stretch" @(s.S ? "checked" : "") /><label class="form-check-label small" for="@(s.P)Stretch">Stretch to fill</label></div>
+                    </div>
+                </div>
+            }
+            <div class="col-md-6"><label class="form-label small fw-semibold" for="WatermarkText">Watermark</label><input asp-for="WatermarkText" class="form-control" maxlength="@Watermark.MaxLength" placeholder="e.g. CONFIDENTIAL" style="border-radius:10px;" /></div>
+            <div class="col-md-6"><label class="form-label small fw-semibold" for="WatermarkOpacity">Watermark strength</label><input type="range" class="form-range" name="WatermarkOpacity" id="WatermarkOpacity" min="@Watermark.MinOpacity" max="@Watermark.MaxOpacity" value="@(Model.WatermarkOpacity ?? Watermark.DefaultOpacity)" /></div>
+        </div></div>
+    </details>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn text-white px-4" style="background:#180a3c;border-radius:10px;"><i class="bi bi-check2-circle me-1"></i>@(Model.IsTemplate ? "Save template" : "Save letter")</button>
+        <a href="@back" class="btn btn-outline-secondary" style="border-radius:10px;">Cancel</a>
+    </div>
+</form>
+
+<div class="modal fade" id="previewModal" tabindex="-1" aria-labelledby="previewTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="previewTitle">Letter preview (A4)</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body p-0"><iframe id="previewFrame" title="Letter preview" sandbox="allow-same-origin" style="width:100%;height:75vh;border:0;"></iframe></div>
+        <div class="modal-footer py-2 small text-muted">Yellow text is not filled in yet. Newly chosen pictures appear after saving.</div>
+    </div></div>
+</div>
+
+@section HeadExtra { <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" /> }
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <script>
+        window.offerLetter = {
+            values: @Html.Raw(JsonSerializer.Serialize(CentralLicenceApp.Services.OfferLetterMerge.ParseValues(Model.FieldValuesJson))),
+            reserved: @Html.Raw(JsonSerializer.Serialize(CentralLicenceApp.Services.OfferLetterMerge.ReservedKeys(Model.SourceLetterId.HasValue))),
+            previewUrl: '@Url.Action("PreviewLetter")',
+            templateUrl: '@Url.Action("TemplateData", new { id = 0 })',
+            maxSignatories: @OfferLetterContentBase.MaxSignatories
+        };
+    </script>
+    <script src="~/js/offer-letter.js" asp-append-version="true"></script>
+}

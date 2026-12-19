@@ -466,7 +466,7 @@ namespace CentralLicenceApp.Services
         /// 256-bit random link code, letters and digits only (64 hex chars). No '_', '-' or '~': WhatsApp treats
         /// those as formatting markers, which can stop the link from being tappable.
         /// </summary>
-        private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        internal static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
         public string HashToken(string token) => Sha256Hex(token);
 
@@ -479,7 +479,7 @@ namespace CentralLicenceApp.Services
                 s.SnapshotGoLiveDate?.ToString("yyyy-MM-dd"), s.SnapshotContent,
                 s.QuotationSnapshotJson ?? "", s.LetterSnapshotJson ?? ""));
 
-        private static string Sha256Hex(string value) =>
+        internal static string Sha256Hex(string value) =>
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 
         public string MaskEmail(string? email)
@@ -503,26 +503,26 @@ namespace CentralLicenceApp.Services
             catch { return "Our team"; }
         }
 
-        private static string Enc(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
+        internal static string Enc(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
 
         // ── WhatsApp layout (WhatsApp shows plain text with *bold*, _italic_, emoji and clickable links; no HTML or buttons) ──
 
         private const string WaRule = "━━━━━━━━━━━━";   // short enough not to wrap on a phone
 
         /// <summary>Same look as the email: company header, body, automated-message footer.</summary>
-        private static string WaCard(string company, string body) =>
+        internal static string WaCard(string company, string body) =>
             $"*{WaPlain(company).ToUpperInvariant()}*\n{WaRule}\n\n{body.Trim()}\n\n{WaRule}\n_This is an automated message from {WaPlain(company)}._";
 
         /// <summary>Bold text; formatting characters inside the value are removed so they can't break the layout.</summary>
-        private static string B(string? s) { var v = WaPlain(s); return v.Length == 0 ? "" : $"*{v}*"; }
+        internal static string B(string? s) { var v = WaPlain(s); return v.Length == 0 ? "" : $"*{v}*"; }
 
         private static string WaPlain(string? s) => (s ?? string.Empty).Replace("*", "").Replace("~", "").Replace("`", "").Trim();
 
         /// <summary>Quote block: every line prefixed with "> ".</summary>
-        private static string Quote(string text) =>
+        internal static string Quote(string text) =>
             string.Join("\n", text.Replace("\r\n", "\n").Split('\n').Select(l => "> " + l.TrimEnd()));
 
-        private static string EmailShell(string company, string inner) => $@"
+        internal static string EmailShell(string company, string inner) => $@"
 <div style='font-family:Segoe UI,Arial,sans-serif;background:#f1f5f9;padding:24px;'>
   <div style='max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;'>
     <div style='background:#1e293b;color:#ffffff;padding:16px 24px;font-weight:700;font-size:16px;'>{Enc(company)}</div>
