@@ -16,8 +16,12 @@
     .sow-doc.letter .co-addr{font-size:10.5px;color:#475569;}
     .sow-doc.letter .letter-no{font-size:10.5px;color:#475569;text-align:right;margin-bottom:4px;}
     .sow-doc.letter .sign-off{margin-top:8mm;}
-    .sow-doc.letter .sig-row{justify-content:flex-start;gap:14mm;}
+    .sow-doc.letter .sig-row{justify-content:flex-start;gap:14mm;align-items:flex-end;}   /* lines and names level, whatever the height of each signature */
     .sow-doc.letter .sig-block{text-align:left;}
+    /* Four signatories share one row */
+    .sow-doc.letter .sig-row.four{gap:6mm;}
+    .sow-doc.letter .sig-row.four .sig-block{flex:1 1 0;min-width:0;max-width:44mm;}
+    .sow-doc.letter .sig-row.four .sig-name{font-size:10.5px;}
     .sow-doc.letter .sig-img{margin:0 0 2px;}
     .sow-doc.letter .accept.blank{background:#fff;border-color:#94a3b8;}
     .sow-doc.letter .accept.blank .accept-title{color:#334155;}
@@ -41,7 +45,7 @@
     <div class="sig-section sign-off">
         <div>Yours sincerely,</div>
         <div><strong>For @doc.CompanyName</strong></div>
-        <div class="sig-row">
+        <div class="sig-row @(doc.Signatories.Count >= 4 ? "four" : "")">
             @foreach (var s in doc.Signatories)
             {
                 <div class="sig-block">

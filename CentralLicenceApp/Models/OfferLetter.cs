@@ -15,7 +15,7 @@ namespace CentralLicenceApp.Models
     /// <summary>What a letter and a letter template have in common: text, page layout and signatories.</summary>
     public abstract class OfferLetterContentBase
     {
-        public const int MaxSignatories = 3;
+        public const int MaxSignatories = 4;
 
         public int Id { get; set; }
         /// <summary>Offer | Appointment</summary>

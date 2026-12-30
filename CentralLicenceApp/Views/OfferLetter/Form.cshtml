@@ -115,11 +115,17 @@
 
     <div class="card mb-4"><div class="card-body p-4">
         <div class="fw-semibold mb-1"><i class="bi bi-pen me-1"></i>Authorised signatory</div>
-        <p class="small text-muted mb-2">Up to @OfferLetterContentBase.MaxSignatories. Needed before the letter can be sent.</p>
+        <p class="small text-muted mb-2">Up to @OfferLetterContentBase.MaxSignatories. They are printed from left to right in the order you tick them. Needed before the letter can be sent.</p>
         @if (!signatoryUsers.Any()) { <div class="small text-muted">No core members with a digital signature found. Upload signatures in User Master.</div> }
+        @{
+            // Posted in print order by these hidden fields; offer-letter.js keeps them in step with the ticks.
+            var signOrder = Model.SignatoryUserIds.Where(id => signatoryUsers.Any(u => u.Id == id)).Distinct().Take(OfferLetterContentBase.MaxSignatories).ToList();
+        }
+        <div id="sigOrder">@foreach (var id in signOrder) { <input type="hidden" name="SignatoryUserIds" value="@id" /> }</div>
         @foreach (var u in signatoryUsers)
         {
-            <div class="form-check form-check-inline"><input class="form-check-input sig-check" type="checkbox" name="SignatoryUserIds" value="@u.Id" id="sig@(u.Id)" @(Model.SignatoryUserIds.Contains(u.Id) ? "checked" : "") /><label class="form-check-label small" for="sig@(u.Id)">@(string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName)</label></div>
+            var place = signOrder.IndexOf(u.Id) + 1;
+            <div class="form-check form-check-inline"><input class="form-check-input sig-check" type="checkbox" value="@u.Id" id="sig@(u.Id)" @(place > 0 ? "checked" : "") /><label class="form-check-label small" for="sig@(u.Id)"><span class="sig-no badge rounded-pill me-1" style="background:#180a3c;" title="Print position" @(place > 0 ? "" : "hidden")>@(place > 0 ? place : "")</span>@(string.IsNullOrWhiteSpace(u.FullName) ? u.Username : u.FullName)</label></div>
         }
     </div></div>
 

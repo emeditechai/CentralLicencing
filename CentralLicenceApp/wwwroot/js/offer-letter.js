@@ -90,9 +90,25 @@
     }));
 
     // ── Signatories ──
-    const checks = [...document.querySelectorAll('.sig-check')];
-    const limit = () => { const full = checks.filter(c => c.checked).length >= cfg.maxSignatories; checks.forEach(c => c.disabled = full && !c.checked); };
-    checks.forEach(c => c.addEventListener('change', limit)); limit();
+    // Printed in the order they are ticked: the hidden fields in #sigOrder carry that order to the server.
+    const checks = [...document.querySelectorAll('.sig-check')], sigBox = $('sigOrder');
+    const offered = id => checks.some(c => +c.value === id);
+    let sigOrder = [...sigBox.querySelectorAll('input')].map(i => +i.value).filter(offered);
+    function drawSignatories() {
+        sigBox.replaceChildren(...sigOrder.map(id => Object.assign(document.createElement('input'), { type: 'hidden', name: 'SignatoryUserIds', value: id })));
+        checks.forEach(c => {
+            const place = sigOrder.indexOf(+c.value), badge = c.parentElement.querySelector('.sig-no');
+            c.checked = place >= 0;
+            c.disabled = place < 0 && sigOrder.length >= cfg.maxSignatories;
+            badge.textContent = place >= 0 ? place + 1 : ''; badge.hidden = place < 0;
+        });
+    }
+    checks.forEach(c => c.addEventListener('change', () => {
+        sigOrder = sigOrder.filter(id => id !== +c.value);
+        if (c.checked) sigOrder.push(+c.value);
+        drawSignatories();
+    }));
+    drawSignatories();
 
     // ── Template picker ──
     const picker = $('TemplateId'); let current = picker ? picker.value : '';
@@ -105,7 +121,7 @@
             if (!res.ok) throw new Error();
             const t = await res.json();
             $('Title').value = t.title; quill.setContents([]); quill.clipboard.dangerouslyPasteHTML(0, t.letterContent);
-            if (t.signatoryIds.length) { checks.forEach(c => c.checked = t.signatoryIds.includes(+c.value)); limit(); }
+            if (t.signatoryIds.length) { sigOrder = t.signatoryIds.filter(offered).slice(0, cfg.maxSignatories); drawSignatories(); }
             ['Header', 'Footer'].forEach(part => {
                 const p = part.toLowerCase(); if (!t[p + 'ImagePath']) return;
                 $(part + 'ImageFile').value = ''; $('Remove' + part + 'Image').checked = false;
