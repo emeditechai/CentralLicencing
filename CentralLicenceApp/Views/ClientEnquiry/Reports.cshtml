@@ -27,16 +27,16 @@
     </table></div></div></div>
 </div>
 <div class="row g-3 mb-3">
-    @foreach (var (title, rows) in new[] { ("Call outcomes", Model.Calls), ("Demo outcomes", Model.Demos), ("Lost reasons", Model.LostReasons) })
+    @foreach (var (title, rows) in new[] { ("Call outcomes", Model.Calls), ("Visit outcomes", Model.Visits), ("Demo outcomes", Model.Demos), ("Lost reasons", Model.LostReasons) })
     {
-        <div class="col-lg-4"><div class="eq-card h-100"><div class="eq-card-head">@title</div><div class="eq-card-body">
+        <div class="col-md-6 col-xl-3"><div class="eq-card h-100"><div class="eq-card-head">@title</div><div class="eq-card-body">
             @if (!rows.Any()) { <div class="eq-sub">No data for this period.</div> }
             @foreach (var r in rows) { <div class="d-flex justify-content-between" style="font-size:.86rem;padding:3px 0;"><span>@r.Name</span><strong>@r.Total</strong></div> }
         </div></div></div>
     }
 </div>
 <div class="eq-card"><div class="eq-card-head">User activity</div><div class="table-responsive"><table class="table eq-table mb-0">
-    <thead><tr><th>User</th><th class="text-end">Open</th><th class="text-end">Won</th><th class="text-end">Lost</th><th class="text-end">Calls</th><th class="text-end">Connected</th><th class="text-end">Follow-ups done</th><th class="text-end">Overdue now</th><th class="text-end">Demos done</th></tr></thead>
-    <tbody>@if (!Model.Users.Any()) { <tr><td colspan="9" class="text-center text-muted py-4">No activity yet.</td></tr> }
-    @foreach (var u in Model.Users) { <tr><td>@u.UserName</td><td class="text-end">@u.OpenEnquiries</td><td class="text-end">@u.Won</td><td class="text-end">@u.Lost</td><td class="text-end">@u.Calls</td><td class="text-end">@u.ConnectedCalls</td><td class="text-end">@u.FollowUpsDone</td><td class="text-end @(u.Overdue > 0 ? "eq-overdue" : "")">@u.Overdue</td><td class="text-end">@u.Demos</td></tr> }</tbody>
+    <thead><tr><th>User</th><th class="text-end">Open</th><th class="text-end">Won</th><th class="text-end">Lost</th><th class="text-end">Calls</th><th class="text-end">Connected</th><th class="text-end">Visits</th><th class="text-end">Follow-ups done</th><th class="text-end">Overdue now</th><th class="text-end">Demos done</th></tr></thead>
+    <tbody>@if (!Model.Users.Any()) { <tr><td colspan="10" class="text-center text-muted py-4">No activity yet.</td></tr> }
+    @foreach (var u in Model.Users) { <tr><td>@u.UserName</td><td class="text-end">@u.OpenEnquiries</td><td class="text-end">@u.Won</td><td class="text-end">@u.Lost</td><td class="text-end">@u.Calls</td><td class="text-end">@u.ConnectedCalls</td><td class="text-end">@u.Visits</td><td class="text-end">@u.FollowUpsDone</td><td class="text-end @(u.Overdue > 0 ? "eq-overdue" : "")">@u.Overdue</td><td class="text-end">@u.Demos</td></tr> }</tbody>
 </table></div></div>

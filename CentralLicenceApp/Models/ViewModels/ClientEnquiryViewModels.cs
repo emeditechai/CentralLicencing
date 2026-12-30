@@ -38,6 +38,7 @@ namespace CentralLicenceApp.Models.ViewModels
         public List<EnquiryActivity> Activities { get; set; } = new();
         public List<EnquiryFollowUp> FollowUps { get; set; } = new();
         public List<EnquiryCallLog> Calls { get; set; } = new();
+        public List<EnquiryVisitLog> Visits { get; set; } = new();
         public List<EnquiryDemo> Demos { get; set; } = new();
         public List<EnquiryAttachment> Attachments { get; set; } = new();
         public List<EnquiryStage> Stages { get; set; } = new();
@@ -79,6 +80,7 @@ namespace CentralLicenceApp.Models.ViewModels
         public List<EnquiryCountRow> LostReasons { get; set; } = new();
         public List<EnquiryCountRow> Calls { get; set; } = new();
         public List<EnquiryCountRow> Demos { get; set; } = new();
+        public List<EnquiryCountRow> Visits { get; set; } = new();
         public List<EnquiryUserActivityRow> Users { get; set; } = new();
     }
 

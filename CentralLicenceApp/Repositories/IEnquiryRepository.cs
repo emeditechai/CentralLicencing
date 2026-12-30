@@ -45,6 +45,10 @@ namespace CentralLicenceApp.Repositories
         Task<int> OpenFollowUpCountAsync(int enquiryId);
         Task LogCallAsync(EnquiryCallLog call, bool connected, EnquiryFollowUp? next, int userId);
         Task<List<EnquiryCallLog>> GetCallsAsync(int enquiryId);
+        /// <summary>Saves a visit with the contacts met; completes its follow-up, plans the next one and moves a new enquiry on when the client was met.</summary>
+        Task LogVisitAsync(EnquiryVisitLog visit, IReadOnlyCollection<int> contactIds, EnquiryFollowUp? next, int userId);
+        Task<List<EnquiryVisitLog>> GetVisitsAsync(int enquiryId);
+        Task<List<EnquiryCountRow>> GetVisitOutcomesAsync(EnquiryScope scope, DateTime? from, DateTime? to);
         Task<List<EnquiryCallListItem>> GetCallListAsync(IEnumerable<int> userIds);
 
         // Demos

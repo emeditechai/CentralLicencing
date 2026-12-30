@@ -1,0 +1,115 @@
+@* Log a physical visit to the client (Client Enquiry details and Call List). The client's address and contacts are loaded when it opens. *@
+@using CentralLicenceApp.Models
+@{
+    var returnTo = ViewData["ReturnTo"] as string ?? "calllist";
+    var today = DateTime.Today;
+}
+<div class="modal fade" id="logVisitModal" tabindex="-1" aria-labelledby="lvTitle">
+    <div class="modal-dialog modal-lg modal-fullscreen-sm-down"><form asp-controller="ClientEnquiry" asp-action="LogVisit" method="post" class="modal-content" id="lvForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" id="lvEnquiry" value="@ViewData["EnquiryId"]" />
+        <input type="hidden" name="followUpId" id="lvFollowUp" />
+        <input type="hidden" name="returnTo" value="@returnTo" />
+        <div class="modal-header"><h5 class="modal-title" id="lvTitle">Log visit <span id="lvCompany" class="text-muted fs-6"></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">
+            <div class="alert alert-info py-2 small d-none" id="lvFollowText"></div>
+            <div class="row g-3">
+                <div class="col-6 col-md-4"><label class="form-label" for="lvDate">Date <span class="text-danger">*</span></label>
+                    <input id="lvDate" type="date" name="visitDate" class="form-control" required min="@today.AddDays(-EnquiryVisitOptions.MaxDaysBack).ToString("yyyy-MM-dd")" max="@today.ToString("yyyy-MM-dd")" /></div>
+                <div class="col-6 col-md-4"><label class="form-label" for="lvStart">Start time <span class="text-danger">*</span></label>
+                    <input id="lvStart" type="time" name="startTime" class="form-control" required /></div>
+                <div class="col-12 col-md-4"><label class="form-label" for="lvDuration">Duration (minutes) <span class="text-danger">*</span></label>
+                    <input id="lvDuration" type="number" min="1" max="720" name="durationMinutes" class="form-control" value="60" required /></div>
+                <div class="col-12"><label class="form-label" for="lvLocation">Location</label>
+                    <input id="lvLocation" name="location" class="form-control" maxlength="300" placeholder="Where the visit took place" /></div>
+                <div class="col-md-6"><label class="form-label" for="lvPurpose">Purpose <span class="text-danger">*</span></label>
+                    <select id="lvPurpose" name="purpose" class="form-select" required><option value="">-- Select --</option>@foreach (var p in EnquiryVisitOptions.Purposes) { <option>@p</option> }</select></div>
+                <div class="col-md-6"><label class="form-label" for="lvOutcome">Outcome <span class="text-danger">*</span></label>
+                    <select id="lvOutcome" name="outcome" class="form-select" required><option value="">-- Select --</option>@foreach (var o in EnquiryVisitOptions.Outcomes) { <option>@o</option> }</select></div>
+                <div class="col-12" id="lvMetWrap">
+                    <div class="form-label mb-1">Met with <span class="text-danger">*</span></div>
+                    <div id="lvContacts" class="d-flex flex-wrap gap-3 mb-2"><span class="text-muted small">Loading contacts…</span></div>
+                    <input id="lvOthers" name="othersMet" class="form-control" maxlength="300" placeholder="Others met, if not listed (name, role)" aria-label="Others met" />
+                </div>
+                <div class="col-12"><label class="form-label" for="lvNotes">Discussion and next steps <span class="text-danger">*</span></label>
+                    <textarea id="lvNotes" name="notes" class="form-control" rows="4" maxlength="2000" required placeholder="What was discussed, what the client asked for, what was agreed"></textarea></div>
+                <div class="col-md-8">
+                    <label class="form-label" for="lvNext">Next follow-up <span class="text-danger d-none" id="lvNextStar">*</span></label>
+                    <input id="lvNext" type="datetime-local" name="nextAt" class="form-control" />
+                    <div class="mt-1 d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary lv-quick" data-hours="24">Tomorrow</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary lv-quick" data-hours="72">In 3 days</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary lv-quick" data-hours="168">Next week</button>
+                    </div>
+                    <div class="form-text d-none" id="lvNextHelp">Needed: this visit completes the enquiry's last open follow-up.</div>
+                </div>
+                <div class="col-md-4"><label class="form-label" for="lvNextType">Follow-up type</label>
+                    <select id="lvNextType" name="nextType" class="form-select"><option>Call</option><option>WhatsApp</option><option>Email</option><option>Visit</option></select></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-primary" id="lvSave"><i class="bi bi-geo-alt me-1"></i>Save visit</button></div>
+    </form></div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('logVisitModal'), form = document.getElementById('lvForm');
+    const $ = id => document.getElementById(id), pad = n => String(n).padStart(2, '0');
+    const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const notMet = '@EnquiryVisitOptions.NotMet';
+    const infoUrl = '@Url.Action("VisitInfo", "ClientEnquiry", new { id = 0 })'.replace(/0$/, '');
+    let request = 0;
+
+    function syncMet() {
+        const met = $('lvOutcome').value !== notMet;
+        $('lvMetWrap').classList.toggle('d-none', !met);
+        $('lvOthers').disabled = !met;
+        $('lvContacts').querySelectorAll('input').forEach(c => c.disabled = !met);
+    }
+    modal.addEventListener('show.bs.modal', async e => {
+        const b = e.relatedTarget ? e.relatedTarget.dataset : {};
+        form.reset();
+        if (b.enquiry) $('lvEnquiry').value = b.enquiry;
+        $('lvFollowUp').value = b.followup || '';
+        $('lvFollowText').textContent = b.followupText ? 'Saving this visit completes the follow-up due ' + b.followupText + '.' : '';
+        $('lvFollowText').classList.toggle('d-none', !b.followupText);
+        $('lvCompany').textContent = b.company || '';
+        const needsNext = b.needsNext === '1';
+        $('lvNext').required = needsNext; $('lvNextStar').classList.toggle('d-none', !needsNext); $('lvNextHelp').classList.toggle('d-none', !needsNext);
+        $('lvNext').min = `${day(new Date())}T00:00`;
+        const now = new Date(); now.setMinutes(Math.floor(now.getMinutes() / 5) * 5);
+        $('lvDate').value = day(now); $('lvStart').value = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+        syncMet();
+        const box = $('lvContacts'), mine = ++request;
+        box.innerHTML = '<span class="text-muted small">Loading contacts…</span>';
+        try {
+            const res = await fetch(infoUrl + encodeURIComponent($('lvEnquiry').value), { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            if (!res.ok || res.redirected) throw new Error();
+            const info = await res.json();
+            if (mine !== request) return;
+            if (!b.company) $('lvCompany').textContent = info.company || '';
+            if (!$('lvLocation').value) $('lvLocation').value = info.address || '';
+            box.replaceChildren(...info.contacts.map(k => {
+                const wrap = document.createElement('div'); wrap.className = 'form-check m-0';
+                const input = document.createElement('input'); input.type = 'checkbox'; input.className = 'form-check-input'; input.name = 'contactIds'; input.value = k.id; input.id = 'lvContact' + k.id;
+                const label = document.createElement('label'); label.className = 'form-check-label small'; label.htmlFor = input.id; label.textContent = k.name + (k.role ? ' (' + k.role + ')' : '');
+                wrap.append(input, label); return wrap;
+            }));
+            if (!info.contacts.length) box.innerHTML = '<span class="text-muted small">This client has no saved contacts. Write who you met below.</span>';
+            syncMet();
+        } catch { if (mine === request) box.innerHTML = '<span class="text-muted small">Contacts could not be loaded. Write who you met below.</span>'; }
+    });
+    $('lvOutcome').addEventListener('change', syncMet);
+    document.querySelectorAll('.lv-quick').forEach(btn => btn.addEventListener('click', () => {
+        const d = new Date(Date.now() + +btn.dataset.hours * 3600000); d.setHours(11, 0, 0, 0);
+        $('lvNext').value = `${day(d)}T11:00`;
+    }));
+    form.addEventListener('submit', e => {
+        const when = new Date($('lvDate').value + 'T' + $('lvStart').value);
+        let problem = '';
+        if (when > new Date(Date.now() + 5 * 60000)) problem = 'The visit time can\'t be in the future. Log the visit after it has happened.';
+        else if ($('lvOutcome').value !== notMet && !$('lvContacts').querySelector('input:checked') && !$('lvOthers').value.trim()) problem = 'Tick who you met, or write their names under Others met.';
+        if (problem) { e.preventDefault(); showAppAlert('warning', 'Check the visit', problem); return; }
+        $('lvSave').disabled = true;
+    });
+});
+</script>

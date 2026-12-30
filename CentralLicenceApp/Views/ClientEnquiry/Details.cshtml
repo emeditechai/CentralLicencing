@@ -5,8 +5,13 @@
     ViewData["EnquiryId"] = e.Id;
     ViewData["ReturnTo"] = "details";
     var open = Model.FollowUps.Where(f => f.Status == "Open").OrderBy(f => f.DueAt).ToList();
-    string Icon(string t) => t switch { "Call" => "bi-telephone", "FollowUp" => "bi-alarm", "Demo" => "bi-easel", "Note" => "bi-sticky", "Stage" => "bi-signpost-split", "Quotation" => "bi-file-earmark-text", "Reassign" => "bi-person-gear", "Attachment" => "bi-paperclip", _ => "bi-pencil" };
+    string Icon(string t) => t switch { "Call" => "bi-telephone", "Visit" => "bi-geo-alt", "FollowUp" => "bi-alarm", "Demo" => "bi-easel", "Note" => "bi-sticky", "Stage" => "bi-signpost-split", "Quotation" => "bi-file-earmark-text", "Reassign" => "bi-person-gear", "Attachment" => "bi-paperclip", _ => "bi-pencil" };
     var primary = Model.Client?.Contacts.FirstOrDefault();
+    // A visit completes the first open Visit follow-up, else the first open one (as a call does).
+    var visitFollow = open.FirstOrDefault(f => f.FollowUpType == "Visit") ?? open.FirstOrDefault();
+    string FollowText(EnquiryFollowUp f) => $"{f.DueAt:dd MMM yyyy hh:mm tt} ({f.FollowUpType})";
+    // Same rule as the server: an open enquiry must keep a follow-up, so completing the last one needs the next date.
+    string NeedsNext(EnquiryFollowUp? f) => !e.StageIsClosed && open.Count - (f != null ? 1 : 0) <= 0 ? "1" : "0";
     var preselect = int.TryParse(Context.Request.Query["stage"], out var ps) ? ps : 0;
 }
 <partial name="_EnquiryStyles" />
@@ -107,6 +112,7 @@
                 {
                     <div class="d-flex gap-2" asp-permission="ClientEnquiry:Edit">
                         <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#logCallModal" data-enquiry="@e.Id" data-followup="@open.FirstOrDefault()?.Id" data-contact="@primary?.Id" data-phone="@primary?.Mobile"><i class="bi bi-telephone me-1"></i>Log call</button>
+                        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#logVisitModal" data-enquiry="@e.Id" data-followup="@visitFollow?.Id" data-followup-text="@(visitFollow == null ? null : FollowText(visitFollow))" data-needs-next="@NeedsNext(visitFollow)"><i class="bi bi-geo-alt me-1"></i>Log visit</button>
                         <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#followUpModal"><i class="bi bi-alarm me-1"></i>Plan follow-up</button>
                         <a asp-controller="EnquiryDemo" asp-action="Create" asp-route-enquiryId="@e.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-easel me-1"></i>Schedule demo</a>
                     </div>
@@ -122,6 +128,7 @@
                             <div class="eq-sub">@f.AssignedToName @(string.IsNullOrWhiteSpace(f.Purpose) ? "" : "· " + f.Purpose) @(f.RescheduleCount > 0 ? $"· Rescheduled {f.RescheduleCount}x" : "")</div>
                         </div>
                         <div class="d-flex gap-1" asp-permission="ClientEnquiry:Edit">
+                            @if (f.FollowUpType == "Visit") { <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#logVisitModal" data-enquiry="@e.Id" data-followup="@f.Id" data-followup-text="@FollowText(f)" data-needs-next="@NeedsNext(f)"><i class="bi bi-geo-alt me-1"></i>Log visit</button> }
                             <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#completeModal" data-followup="@f.Id">Complete</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#rescheduleModal" data-followup="@f.Id">Reschedule</button>
                         </div>
@@ -134,6 +141,7 @@
             <ul class="nav nav-tabs px-3 pt-2" role="tablist">
                 <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabTimeline" type="button">Timeline</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCalls" type="button">Calls (@Model.Calls.Count)</button></li>
+                <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabVisits" type="button">Visits (@Model.Visits.Count)</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabFollow" type="button">Follow-ups (@Model.FollowUps.Count)</button></li>
                 <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabDemos" type="button">Demos (@Model.Demos.Count)</button></li>
             </ul>
@@ -159,6 +167,23 @@
                         </tbody>
                     </table></div>
                 </div>
+                <div class="tab-pane fade" id="tabVisits">
+                    <div class="table-responsive"><table class="table eq-table mb-0">
+                        <thead><tr><th>When</th><th>Purpose</th><th>Met with</th><th>Outcome and notes</th></tr></thead>
+                        <tbody>
+                            @if (!Model.Visits.Any()) { <tr><td colspan="4" class="text-center text-muted py-4">No visits logged yet.</td></tr> }
+                            @foreach (var v in Model.Visits)
+                            {
+                                <tr>
+                                    <td class="text-nowrap">@v.VisitedAt.ToString("dd MMM yyyy")<div class="eq-sub">@v.VisitedAt.ToString("hh:mm tt") · @v.DurationText</div><div class="eq-sub">by @v.VisitedByName</div></td>
+                                    <td style="min-width:130px;">@v.Purpose@if (!string.IsNullOrWhiteSpace(v.Location)) { <div class="eq-sub"><i class="bi bi-geo-alt me-1"></i>@v.Location</div> }</td>
+                                    <td style="min-width:110px;">@(v.MetClient ? v.MetNames : "-")</td>
+                                    <td style="min-width:200px;"><div class="fw-semibold">@v.Outcome</div><div style="white-space:pre-line;">@v.Notes</div></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table></div>
+                </div>
                 <div class="tab-pane fade" id="tabFollow">
                     <div class="table-responsive"><table class="table eq-table mb-0">
                         <thead><tr><th>Due</th><th>Type</th><th>Assigned to</th><th>Status</th><th>Result</th></tr></thead>
@@ -180,6 +205,7 @@
 </div>
 
 <partial name="_LogCallModal" model="Model.Outcomes" view-data="ViewData" />
+<partial name="_LogVisitModal" view-data="ViewData" />
 
 <div class="modal fade" id="stageModal" tabindex="-1"><div class="modal-dialog modal-fullscreen-sm-down"><form asp-action="ChangeStage" asp-route-id="@e.Id" method="post" class="modal-content">
     @Html.AntiForgeryToken()

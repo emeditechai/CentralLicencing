@@ -170,6 +170,37 @@ namespace CentralLicenceApp.Models
         public string? EnquiryNo { get; set; }
     }
 
+    /// <summary>Choices on the Log visit form.</summary>
+    public static class EnquiryVisitOptions
+    {
+        public static readonly string[] Purposes = { "Introduction", "Requirement study", "Product presentation", "Negotiation", "Relationship visit", "Payment / documents", "Other" };
+        public static readonly string[] Outcomes = { "Interested", "Needs more information", "Demo requested", "Quotation requested", "Negotiation in progress", "Not interested", NotMet };
+        /// <summary>The visit happened but nobody could be met: no contacts needed, the stage does not move.</summary>
+        public const string NotMet = "Client not available";
+        public const int MaxDaysBack = 30;
+    }
+
+    /// <summary>A physical visit to the client for an enquiry.</summary>
+    public class EnquiryVisitLog
+    {
+        public int Id { get; set; }
+        public int EnquiryId { get; set; }
+        public int? FollowUpId { get; set; }
+        public DateTime VisitedAt { get; set; }
+        public int DurationMinutes { get; set; }
+        public string? Location { get; set; }
+        public string Purpose { get; set; } = string.Empty;
+        public string Outcome { get; set; } = string.Empty;
+        public bool MetClient { get; set; }
+        public string? OthersMet { get; set; }
+        public string Notes { get; set; } = string.Empty;
+        public int VisitedByUserId { get; set; }
+        public string? VisitedByName { get; set; }
+        /// <summary>Contacts met, then the others typed in.</summary>
+        public string? MetNames { get; set; }
+        public string DurationText => DurationMinutes >= 60 ? $"{DurationMinutes / 60} h{(DurationMinutes % 60 > 0 ? $" {DurationMinutes % 60} m" : "")}" : $"{DurationMinutes} m";
+    }
+
     public class EnquiryDemo
     {
         public int Id { get; set; }
@@ -235,6 +266,8 @@ namespace CentralLicenceApp.Models
         public string? ProductNames { get; set; }
         public string? AssignedToName { get; set; }
         public int Attempts { get; set; }
+        /// <summary>Open follow-ups on the enquiry, anyone's: when this is the last, logging needs a next date.</summary>
+        public int OpenFollowUps { get; set; }
         public string? LastCallSummary { get; set; }
         public DateTime? LastCallAt { get; set; }
     }
@@ -272,6 +305,7 @@ namespace CentralLicenceApp.Models
         public int FollowUpsDone { get; set; }
         public int Overdue { get; set; }
         public int Demos { get; set; }
+        public int Visits { get; set; }
     }
 
     public class EnquiryDashboardSummary

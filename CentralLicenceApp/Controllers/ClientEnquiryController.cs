@@ -202,6 +202,7 @@ namespace CentralLicenceApp.Controllers
                 Activities = await _repo.GetActivitiesAsync(id),
                 FollowUps = await _repo.GetFollowUpsAsync(id),
                 Calls = await _repo.GetCallsAsync(id),
+                Visits = await _repo.GetVisitsAsync(id),
                 Demos = await _repo.GetEnquiryDemosAsync(id),
                 Attachments = await _repo.GetAttachmentsAsync(id),
                 Stages = await _repo.GetStagesAsync(true),
@@ -445,6 +446,77 @@ namespace CentralLicenceApp.Controllers
             return Back();
         }
 
+        // ── Visits ──
+
+        /// <summary>For the Log visit form: the client's address and contacts.</summary>
+        [HttpGet]
+        public async Task<IActionResult> VisitInfo(int id)
+        {
+            var scope = await GetScopeAsync();
+            var e = await _repo.GetEnquiryAsync(id, scope);
+            if (e == null) return NotFound();
+            var c = await _repo.GetClientAsync(e.EnquiryClientId, new EnquiryScope { All = true, UserId = scope.UserId });
+            var address = string.Join(", ", new[] { c?.Address, c?.City, c?.State }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
+            return Json(new
+            {
+                company = e.CompanyName, address,
+                contacts = (c?.Contacts ?? new()).Select(k => new { id = k.Id, name = k.Name, role = k.Role, primary = k.IsPrimary })
+            });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken, RequiresPermission(Permissions.Edit)]
+        public async Task<IActionResult> LogVisit(int id, int? followUpId, DateTime? visitDate, TimeSpan? startTime, int? durationMinutes, string? location,
+            string? purpose, string? outcome, List<int>? contactIds, string? othersMet, string? notes, DateTime? nextAt, string? nextType, string? returnTo)
+        {
+            var scope = await GetScopeAsync();
+            var e = await _repo.GetEnquiryAsync(id, scope);
+            if (e == null) return NotFound();
+            IActionResult Back(string? error = null)
+            {
+                if (error != null) TempData["Error"] = error;
+                return returnTo == "calllist" ? RedirectToAction(nameof(CallList)) : RedirectToAction(nameof(Details), new { id });
+            }
+
+            static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+            (location, othersMet, notes) = (Clean(location), Clean(othersMet), Clean(notes));
+            if (!EnquiryVisitOptions.Purposes.Contains(purpose)) return Back("Choose the purpose of the visit.");
+            if (!EnquiryVisitOptions.Outcomes.Contains(outcome)) return Back("Choose the outcome of the visit.");
+            if (visitDate == null || startTime == null) return Back("Enter the date and time of the visit.");
+            var visitedAt = visitDate.Value.Date + startTime.Value;
+            if (visitedAt > DateTime.Now.AddMinutes(5)) return Back("The visit time can't be in the future. Log the visit after it has happened.");
+            if (visitedAt < DateTime.Today.AddDays(-EnquiryVisitOptions.MaxDaysBack)) return Back($"Visits can be logged up to {EnquiryVisitOptions.MaxDaysBack} days back.");
+            if (durationMinutes is null or < 1 or > 720) return Back("Enter how long the visit took, from 1 to 720 minutes.");
+            if (notes == null) return Back("Write what was discussed on the visit.");
+            if (notes.Length > 2000 || location?.Length > 300 || othersMet?.Length > 300) return Back("The text is too long: notes up to 2,000 characters, location and others met up to 300.");
+
+            var met = outcome != EnquiryVisitOptions.NotMet;
+            var client = await _repo.GetClientAsync(e.EnquiryClientId, new EnquiryScope { All = true, UserId = scope.UserId });
+            var contacts = met ? (contactIds ?? new()).Where(cid => client?.Contacts.Any(k => k.Id == cid) == true).Distinct().ToList() : new List<int>();
+            if (met && contacts.Count == 0 && othersMet == null) return Back("Tick who you met, or write their names under Others met.");
+
+            EnquiryFollowUp? follow = null;
+            if (followUpId.HasValue)
+            {
+                follow = await _repo.GetFollowUpAsync(followUpId.Value);
+                if (follow == null || follow.EnquiryId != id) return Back("Follow-up not found.");
+            }
+            var open = await _repo.OpenFollowUpCountAsync(id);
+            var remaining = follow?.Status == "Open" ? open - 1 : open;
+            if (!e.StageIsClosed && nextAt == null && remaining == 0) return Back("Set the next follow-up date, or close the enquiry as Won or Lost.");
+            if (nextAt < DateTime.Now.AddMinutes(-5)) return Back("The next follow-up can't be in the past.");
+
+            await _repo.LogVisitAsync(new EnquiryVisitLog
+            {
+                EnquiryId = id, FollowUpId = follow?.Status == "Open" ? follow.Id : null, VisitedAt = visitedAt, DurationMinutes = durationMinutes.Value,
+                Location = location, Purpose = purpose!, Outcome = outcome!, MetClient = met, OthersMet = met ? othersMet : null, Notes = notes
+            }, contacts, nextAt == null || e.StageIsClosed ? null : new EnquiryFollowUp
+            {
+                FollowUpType = NormalizeType(nextType), DueAt = nextAt.Value, AssignedToUserId = e.OwnerUserId, Purpose = $"After visit: {outcome}"
+            }, scope.UserId);
+            TempData["Success"] = "Visit logged.";
+            return Back();
+        }
+
         // ── Attachments ──
         [HttpPost, ValidateAntiForgeryToken, RequiresPermission(Permissions.Edit)]
         public async Task<IActionResult> UploadAttachment(int id, IFormFile? file)
@@ -495,6 +567,7 @@ namespace CentralLicenceApp.Controllers
                 Sources = await _repo.GetBySourceAsync(scope, f, t),
                 LostReasons = await _repo.GetLostReasonsAsync(scope, f, t),
                 Calls = await _repo.GetCallOutcomesAsync(scope, f, t),
+                Visits = await _repo.GetVisitOutcomesAsync(scope, f, t),
                 Demos = await _repo.GetDemoOutcomesAsync(scope, f, t),
                 Users = await _repo.GetUserActivityAsync(scope, f, t)
             });

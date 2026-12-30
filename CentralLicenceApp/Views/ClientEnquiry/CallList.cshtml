@@ -50,7 +50,7 @@
                         </td>
                         <td style="max-width:220px;">
                             @if (i.LastCallAt.HasValue) { <div class="eq-sub">@i.LastCallAt.Value.ToString("dd MMM hh:mm tt") · @i.Attempts attempt(s)</div><div style="font-size:.8rem;">@i.LastCallSummary</div> }
-                            else { <span class="eq-sub">No calls yet</span> }
+                            else { <span class="eq-sub">No calls or visits yet</span> }
                         </td>
                         <td class="text-end text-nowrap">
                             @if (!string.IsNullOrWhiteSpace(i.Mobile))
@@ -58,8 +58,11 @@
                                 <a href="tel:@i.Mobile" class="btn btn-sm btn-outline-primary" title="Call @i.Mobile"><i class="bi bi-telephone"></i></a>
                                 <a href="https://wa.me/@(new string((string.IsNullOrWhiteSpace(i.WhatsApp) ? i.Mobile : i.WhatsApp).Where(char.IsDigit).ToArray()))" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success" title="Open WhatsApp chat"><i class="bi bi-whatsapp"></i></a>
                             }
-                            <button type="button" class="btn btn-sm btn-primary" asp-permission="ClientEnquiry:Edit" data-bs-toggle="modal" data-bs-target="#logCallModal"
+                            @{ var isVisit = i.FollowUpType == "Visit"; }
+                            <button type="button" class="btn btn-sm @(isVisit ? "btn-outline-primary" : "btn-primary")" asp-permission="ClientEnquiry:Edit" data-bs-toggle="modal" data-bs-target="#logCallModal"
                                     data-enquiry="@i.EnquiryId" data-followup="@i.FollowUpId" data-contact="@i.ContactId" data-phone="@i.Mobile" data-company="@i.CompanyName">Log call</button>
+                            <button type="button" class="btn btn-sm @(isVisit ? "btn-primary" : "btn-outline-primary")" asp-permission="ClientEnquiry:Edit" data-bs-toggle="modal" data-bs-target="#logVisitModal"
+                                    data-enquiry="@i.EnquiryId" data-followup="@i.FollowUpId" data-followup-text="@($"{i.DueAt:dd MMM yyyy hh:mm tt} ({i.FollowUpType})")" data-needs-next="@(i.OpenFollowUps <= 1 ? "1" : "0")" data-company="@i.CompanyName">Log visit</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary" asp-permission="ClientEnquiry:Edit" data-bs-toggle="modal" data-bs-target="#rescheduleModal" data-followup="@i.FollowUpId" title="Reschedule"><i class="bi bi-calendar-event"></i></button>
                         </td>
                     </tr>
@@ -70,6 +73,7 @@
 </div>
 
 <partial name="_LogCallModal" model="Model.Outcomes" />
+<partial name="_LogVisitModal" />
 
 <div class="modal fade" id="rescheduleModal" tabindex="-1">
     <div class="modal-dialog modal-fullscreen-sm-down"><form asp-action="RescheduleFollowUp" method="post" class="modal-content">

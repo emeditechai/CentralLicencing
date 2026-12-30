@@ -18,12 +18,15 @@ namespace CentralLicenceApp.Repositories
 
         public async Task EnsureTablesAsync()
         {
-            var path = Helpers.SqlScriptPath.Resolve("086_CreateClientEnquiryTables.sql");
-            if (!File.Exists(path)) return;
             using var conn = CreateConnection();
-            var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
-            foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
-                if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            foreach (var script in new[] { "086_CreateClientEnquiryTables.sql", "113_CreateEnquiryVisits.sql" })
+            {
+                var path = Helpers.SqlScriptPath.Resolve(script);
+                if (!File.Exists(path)) continue;
+                var sql = (await File.ReadAllTextAsync(path)).Replace("\r\n", "\n");
+                foreach (var batch in sql.Split("\nGO\n", StringSplitOptions.RemoveEmptyEntries))
+                    if (!string.IsNullOrWhiteSpace(batch)) await conn.ExecuteAsync(batch);
+            }
         }
 
         // ── Visibility ──────────────────────────────────────────────────────
@@ -169,7 +172,8 @@ namespace CentralLicenceApp.Repositories
             var existing = (await conn.QueryAsync<int>("SELECT Id FROM EnquiryClientContact WHERE EnquiryClientId = @Id", new { c.Id }, tx)).ToList();
             foreach (var removeId in existing.Except(keepIds))
             {
-                var used = await conn.ExecuteScalarAsync<int>(@"SELECT (SELECT COUNT(*) FROM EnquiryCallLog WHERE ContactId = @R) + (SELECT COUNT(*) FROM EnquiryDemoAttendee WHERE ContactId = @R)", new { R = removeId }, tx);
+                var used = await conn.ExecuteScalarAsync<int>(@"SELECT (SELECT COUNT(*) FROM EnquiryCallLog WHERE ContactId = @R) + (SELECT COUNT(*) FROM EnquiryDemoAttendee WHERE ContactId = @R)
+                    + (SELECT COUNT(*) FROM EnquiryVisitContact WHERE ContactId = @R)", new { R = removeId }, tx);
                 if (used == 0)
                     await conn.ExecuteAsync("DELETE FROM EnquiryClientContact WHERE Id = @R", new { R = removeId }, tx);
             }
@@ -521,6 +525,51 @@ namespace CentralLicenceApp.Repositories
             tx.Commit();
         }
 
+        public async Task LogVisitAsync(EnquiryVisitLog visit, IReadOnlyCollection<int> contactIds, EnquiryFollowUp? next, int userId)
+        {
+            using var conn = CreateConnection();
+            await conn.OpenAsync();
+            using var tx = conn.BeginTransaction();
+            visit.VisitedByUserId = userId;
+            visit.Id = await conn.ExecuteScalarAsync<int>(@"
+                INSERT INTO EnquiryVisitLog (EnquiryId, FollowUpId, VisitedAt, DurationMinutes, Location, Purpose, Outcome, MetClient, OthersMet, Notes, VisitedByUserId)
+                VALUES (@EnquiryId, @FollowUpId, @VisitedAt, @DurationMinutes, @Location, @Purpose, @Outcome, @MetClient, @OthersMet, @Notes, @VisitedByUserId);
+                SELECT CAST(SCOPE_IDENTITY() AS INT);", visit, tx);
+            foreach (var contactId in contactIds.Distinct())
+                await conn.ExecuteAsync("INSERT INTO EnquiryVisitContact (VisitId, ContactId) VALUES (@Id, @contactId)", new { visit.Id, contactId }, tx);
+
+            var names = (await conn.QueryAsync<string>("SELECT Name FROM EnquiryClientContact WHERE Id IN @contactIds ORDER BY Name", new { contactIds }, tx)).ToList();
+            if (!string.IsNullOrWhiteSpace(visit.OthersMet)) names.Add(visit.OthersMet!);
+            var met = visit.MetClient ? $"met {(names.Count == 0 ? "the client" : string.Join(", ", names))}" : "client not available";
+            var summary = $"Visit{(string.IsNullOrWhiteSpace(visit.Location) ? "" : " at " + visit.Location)} on {visit.VisitedAt:dd MMM yyyy hh:mm tt} ({visit.DurationText}), {visit.Purpose.ToLowerInvariant()}: {met}. {visit.Outcome}.\n{visit.Notes}";
+            await ActivityAsync(conn, tx, visit.EnquiryId, "Visit", summary.Length > 1500 ? summary[..1497] + "..." : summary, userId);
+            if (visit.FollowUpId.HasValue)
+            {
+                var result = $"Visit: {visit.Outcome}. {visit.Notes}";
+                await conn.ExecuteAsync(@"UPDATE EnquiryFollowUp SET Status = 'Done', Result = @result, CompletedAt = GETDATE() WHERE Id = @Id AND EnquiryId = @EnquiryId AND Status = 'Open'",
+                    new { Id = visit.FollowUpId, visit.EnquiryId, result = result.Length > 1000 ? result[..997] + "..." : result }, tx);
+            }
+            if (next != null)
+            {
+                next.EnquiryId = visit.EnquiryId;
+                await InsertFollowUpAsync(conn, tx, next, userId);
+            }
+            if (visit.MetClient) await AdvanceStageAsync(conn, tx, visit.EnquiryId, EnquiryStageCodes.Contacted, userId);
+            await RecalcNextAsync(conn, tx, visit.EnquiryId);
+            tx.Commit();
+        }
+
+        public async Task<List<EnquiryVisitLog>> GetVisitsAsync(int enquiryId)
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<EnquiryVisitLog>(@"
+                SELECT v.*, u.FullName AS VisitedByName,
+                       NULLIF(CONCAT_WS(', ', (SELECT STRING_AGG(k.Name, ', ') WITHIN GROUP (ORDER BY k.Name) FROM EnquiryVisitContact vc JOIN EnquiryClientContact k ON k.Id = vc.ContactId WHERE vc.VisitId = v.Id),
+                                        NULLIF(v.OthersMet, '')), '') AS MetNames
+                FROM EnquiryVisitLog v LEFT JOIN UserMaster u ON u.Id = v.VisitedByUserId
+                WHERE v.EnquiryId = @enquiryId ORDER BY v.VisitedAt DESC, v.Id DESC", new { enquiryId })).ToList();
+        }
+
         public async Task<List<EnquiryCallLog>> GetCallsAsync(int enquiryId)
         {
             using var conn = CreateConnection();
@@ -540,7 +589,8 @@ namespace CentralLicenceApp.Repositories
                        u.FullName AS AssignedToName,
                        STUFF((SELECT ', ' + pm.ProductName FROM EnquiryProduct ep INNER JOIN ProductMaster pm ON pm.Id = ep.ProductId
                               WHERE ep.EnquiryId = e.Id ORDER BY pm.ProductName FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 2, '') AS ProductNames,
-                       (SELECT COUNT(*) FROM EnquiryCallLog a WHERE a.EnquiryId = e.Id) AS Attempts,
+                       (SELECT COUNT(*) FROM EnquiryCallLog a WHERE a.EnquiryId = e.Id) + (SELECT COUNT(*) FROM EnquiryVisitLog a WHERE a.EnquiryId = e.Id) AS Attempts,
+                       (SELECT COUNT(*) FROM EnquiryFollowUp o WHERE o.EnquiryId = e.Id AND o.Status = 'Open') AS OpenFollowUps,
                        lc.Summary AS LastCallSummary, lc.StartedAt AS LastCallAt
                 FROM EnquiryFollowUp f
                 INNER JOIN Enquiry e ON e.Id = f.EnquiryId AND e.IsDeleted = 0
@@ -549,8 +599,12 @@ namespace CentralLicenceApp.Repositories
                 LEFT JOIN TicketPriorityMaster pr ON pr.Id = e.PriorityId
                 LEFT JOIN UserMaster u ON u.Id = f.AssignedToUserId
                 OUTER APPLY (SELECT TOP 1 * FROM EnquiryClientContact k WHERE k.EnquiryClientId = c.Id ORDER BY k.IsPrimary DESC, k.Id) pc
-                OUTER APPLY (SELECT TOP 1 l.StartedAt, o.Name + ISNULL(': ' + l.Notes, '') AS Summary FROM EnquiryCallLog l
-                             INNER JOIN EnquiryCallOutcome o ON o.Id = l.OutcomeId WHERE l.EnquiryId = e.Id ORDER BY l.StartedAt DESC) lc
+                OUTER APPLY (SELECT TOP 1 x.StartedAt, x.Summary FROM (
+                                 SELECT l.StartedAt, o.Name + ISNULL(': ' + l.Notes, '') AS Summary FROM EnquiryCallLog l
+                                 INNER JOIN EnquiryCallOutcome o ON o.Id = l.OutcomeId WHERE l.EnquiryId = e.Id
+                                 UNION ALL
+                                 SELECT v.VisitedAt, N'Visit · ' + v.Outcome + N': ' + v.Notes FROM EnquiryVisitLog v WHERE v.EnquiryId = e.Id) x
+                             ORDER BY x.StartedAt DESC) lc
                 WHERE f.Status = 'Open' AND f.AssignedToUserId IN @userIds
                   AND (e.IsOnHold = 0 OR e.ResumeDate <= CAST(GETDATE() AS DATE))
                 ORDER BY CASE WHEN f.DueAt < GETDATE() THEN 0 ELSE 1 END, ISNULL(pr.SortOrder, 0) DESC, f.DueAt", new { userIds })).ToList();
@@ -761,6 +815,16 @@ namespace CentralLicenceApp.Repositories
                 GROUP BY o.Name ORDER BY Total DESC", RangeParams(scope, from, to))).ToList();
         }
 
+        public async Task<List<EnquiryCountRow>> GetVisitOutcomesAsync(EnquiryScope scope, DateTime? from, DateTime? to)
+        {
+            using var conn = CreateConnection();
+            return (await conn.QueryAsync<EnquiryCountRow>(@"
+                SELECT v.Outcome AS Name, COUNT(*) AS Total
+                FROM EnquiryVisitLog v INNER JOIN Enquiry e ON e.Id = v.EnquiryId
+                WHERE e.IsDeleted = 0 AND (@From IS NULL OR v.VisitedAt >= @From) AND (@To IS NULL OR v.VisitedAt < @To) AND " + ScopeSql + @"
+                GROUP BY v.Outcome ORDER BY Total DESC", RangeParams(scope, from, to))).ToList();
+        }
+
         public async Task<List<EnquiryCountRow>> GetDemoOutcomesAsync(EnquiryScope scope, DateTime? from, DateTime? to)
         {
             using var conn = CreateConnection();
@@ -783,10 +847,12 @@ namespace CentralLicenceApp.Repositories
                     (SELECT COUNT(*) FROM EnquiryCallLog l INNER JOIN EnquiryCallOutcome o ON o.Id = l.OutcomeId WHERE o.IsConnected = 1 AND l.CalledByUserId = u.Id AND (@From IS NULL OR l.StartedAt >= @From) AND (@To IS NULL OR l.StartedAt < @To)) AS ConnectedCalls,
                     (SELECT COUNT(*) FROM EnquiryFollowUp f WHERE f.AssignedToUserId = u.Id AND f.Status = 'Done' AND (@From IS NULL OR f.CompletedAt >= @From) AND (@To IS NULL OR f.CompletedAt < @To)) AS FollowUpsDone,
                     (SELECT COUNT(*) FROM EnquiryFollowUp f INNER JOIN Enquiry e ON e.Id = f.EnquiryId WHERE f.AssignedToUserId = u.Id AND f.Status = 'Open' AND e.IsDeleted = 0 AND e.IsOnHold = 0 AND f.DueAt < GETDATE()) AS Overdue,
-                    (SELECT COUNT(*) FROM EnquiryDemo d WHERE d.PresenterUserId = u.Id AND d.Status = 'Completed' AND (@From IS NULL OR d.ScheduledAt >= @From) AND (@To IS NULL OR d.ScheduledAt < @To)) AS Demos
+                    (SELECT COUNT(*) FROM EnquiryDemo d WHERE d.PresenterUserId = u.Id AND d.Status = 'Completed' AND (@From IS NULL OR d.ScheduledAt >= @From) AND (@To IS NULL OR d.ScheduledAt < @To)) AS Demos,
+                    (SELECT COUNT(*) FROM EnquiryVisitLog v WHERE v.VisitedByUserId = u.Id AND (@From IS NULL OR v.VisitedAt >= @From) AND (@To IS NULL OR v.VisitedAt < @To)) AS Visits
                 FROM UserMaster u
                 WHERE u.IsActive = 1 AND (@ScopeAll = 1 OR u.Id IN @ScopeIds)
-                  AND (EXISTS (SELECT 1 FROM Enquiry e WHERE e.OwnerUserId = u.Id AND e.IsDeleted = 0) OR EXISTS (SELECT 1 FROM EnquiryCallLog l WHERE l.CalledByUserId = u.Id))
+                  AND (EXISTS (SELECT 1 FROM Enquiry e WHERE e.OwnerUserId = u.Id AND e.IsDeleted = 0) OR EXISTS (SELECT 1 FROM EnquiryCallLog l WHERE l.CalledByUserId = u.Id)
+                       OR EXISTS (SELECT 1 FROM EnquiryVisitLog v WHERE v.VisitedByUserId = u.Id))
                 ORDER BY u.FullName", RangeParams(scope, from, to))).ToList();
         }
 
